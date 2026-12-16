@@ -158,3 +158,56 @@ fn unexpected_charge_has_a_fixed_dollar_effect_above_the_floor() {
         }
     }
 }
+
+#[test]
+fn break_even_cannot_create_a_positive_holding() {
+    use simtick::backtest::{Strategy, run};
+    let mut s = example();
+    s.companies.retain(|c| c.id == "forge" || c.id == "thread");
+    s.noise.market = 0.;
+    s.noise.sector = 0.;
+    s.noise.company = 0.;
+    s.phases.truncate(2);
+    for phase in &mut s.phases {
+        phase.monthly_growth = 0.;
+        phase.months = 1;
+        phase.carbon_price = 0.;
+    }
+    let rule: Strategy = serde_json::from_str(
+        r#"{"weighting":{"score":{"div":["earnings","revenue"]}},"cap":0.5,"cost_bps":0}"#,
+    )
+    .unwrap();
+    for (rate, profit) in [(2500., 0.), (2499.99, 2.), (2500.01, -2.)] {
+        s.phases[0].carbon_price = rate;
+        let market = generate(&s, 7).unwrap();
+        let forge = &market.frames[1].stocks[0];
+        if profit == 0. {
+            assert_eq!(forge.earnings, 0.);
+        }
+        assert!((forge.earnings - profit).abs() < 1e-8);
+        let result = run(&market, &rule);
+        if profit > 0. {
+            assert_eq!(result.unwrap().records[1].weights["forge"], 0.5);
+        } else {
+            assert!(result.unwrap_err().message.contains("Only 1 eligible"));
+        }
+    }
+}
+
+#[test]
+fn equality_at_the_floor_does_not_raise_a_warning() {
+    let mut s = example();
+    s.noise.market = 0.;
+    s.noise.sector = 0.;
+    s.noise.company = 0.;
+    s.companies[0].revenue = 1200.;
+    s.companies[0].tonnes = 1.;
+    s.phases[0].monthly_growth = 0.;
+    for (rate, expected) in [(297., false), (296.99, false), (297.01, true)] {
+        s.phases[0].carbon_price = rate;
+        let market = generate(&s, 7).unwrap();
+        let kiln = &market.frames[1].stocks[0];
+        assert_eq!(kiln.floor_applied, expected);
+        assert!(kiln.equity_value >= 28.8);
+    }
+}

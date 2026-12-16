@@ -9,3 +9,7 @@
 [Draw streams](draws.rs) separate random generation from financial calculations. SHA-256 hashes the little-endian u64 seed, one domain byte (0 market, 1 sector, 2 company) and the UTF-8 key (empty, sector name or company ID). Each resulting ChaCha8 stream supplies one standard normal per month, scaled by the corresponding noise input. The frame stores the scaled draws. Reordering firms or changing a policy leaves surviving streams aligned. For reproducibility retain actual histories alongside inputs, seed and software versions.
 
 The model omits dividends, debt, changes in investor sentiment and clustered volatility. Synthetic frequencies reflect the chosen assumptions. [Market tests](../../tests/market.rs) check arithmetic, paired histories and the expected covariance of shared shocks.
+
+## Numerical boundaries
+
+Since 0.2.1 the generator treats a net profit within `8 × f64::EPSILON × max(pre-charge profit, net carbon cost)` of zero as break-even. This narrow convention prevents binary rounding from buying a firm solely because a $500,000 expense was stored as $499,999.9999999999. A floor touch within that distance in annual profit units raises no warning. The minimum price still holds. This is a local rounding policy. It cannot bound errors in compounded sales or arbitrary score formulas. The tests include a one-cent move on each side of both boundaries.

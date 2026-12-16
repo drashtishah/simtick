@@ -48,16 +48,23 @@ fn value(
     company_shock: f64,
 ) -> Result<Stock> {
     let carbon_cost = c.tonnes * frame.carbon_price * (1.0 - c.pass_through);
-    let earnings = revenue * c.margin - carbon_cost;
+    let gross = revenue * c.margin;
+    // Tiny cancellation residues can change eligibility. Compare at the scale
+    // of the two annual flows, before dividing or multiplying by any multiple.
+    let tolerance = 8.0 * f64::EPSILON * gross.max(carbon_cost);
+    let net = gross - carbon_cost;
+    let earnings = if net.abs() <= tolerance { 0.0 } else { net };
     let valuation = earnings * c.pe;
     let floor = c.revenue * c.margin * c.pe * 0.01;
     let equity_value = valuation.max(floor);
     let price = equity_value / c.shares;
-    if ![revenue, carbon_cost, valuation, price]
+    if ![revenue, gross, floor, price]
         .iter()
-        .all(|v| v.is_finite())
-        || revenue <= 0.0
-        || price <= 0.0
+        .all(|x| x.is_normal() && *x > 0.0)
+        || !(carbon_cost.is_normal()
+            || (carbon_cost == 0.0
+                && (c.tonnes == 0.0 || frame.carbon_price == 0.0 || c.pass_through == 1.0)))
+        || !valuation.is_finite()
     {
         return Err(Error::new(
             "numeric_range",
@@ -75,7 +82,10 @@ fn value(
         carbon_cost,
         earnings,
         equity_value,
-        floor_applied: valuation < floor,
+        // A boundary touch is not a binding floor. The max above always
+        // enforces the minimum price, even within rounding distance.
+        floor_applied: valuation < floor
+            && (earnings <= 0.0 || floor / c.pe - earnings > tolerance),
         sector_shock,
         company_shock,
     })

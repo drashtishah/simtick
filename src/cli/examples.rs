@@ -69,8 +69,9 @@ pub(super) fn example(which: Example) -> Result<Plan> {
             };
         }
         Example::Custom => {
-            plan.question = "What happens to turnover when we weight by net profit margin?".into();
-            plan.hypothesis = "Profit margin weighting increases one-way turnover.".into();
+            plan.question = "What happens to turnover when we weight by annual earnings divided by base sales before surcharges?".into();
+            plan.hypothesis =
+                "Weighting by earnings over base sales increases one-way turnover.".into();
             plan.primary = Metric::Turnover;
             let weighting: Weighting = parse(br#"{"score":{"div":["earnings","revenue"]}}"#)?;
             plan.comparison = Comparison::Rule {
