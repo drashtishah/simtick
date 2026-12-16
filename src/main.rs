@@ -1,0 +1,46 @@
+#![forbid(unsafe_code)]
+mod cli;
+use clap::{Parser, error::ErrorKind};
+use std::{
+    io::{self, Write},
+    process::ExitCode,
+};
+
+fn main() -> ExitCode {
+    let args = match cli::Cli::try_parse() {
+        Ok(c) => c,
+        Err(e) if matches!(e.kind(), ErrorKind::DisplayHelp | ErrorKind::DisplayVersion) => {
+            e.exit()
+        }
+        Err(e) => {
+            let error = simtick::Error::new(
+                "usage",
+                "command",
+                e.to_string(),
+                "Use simtick --help or simtick capabilities",
+            );
+            eprintln!("{}", serde_json::json!({"error":error}));
+            return ExitCode::from(2);
+        }
+    };
+    match args.execute() {
+        Ok(value) => {
+            let mut out = io::stdout().lock();
+            match writeln!(&mut out, "{value}") {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) if e.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!(
+                        "{}",
+                        serde_json::json!({"error":{"code":"stdout","message":e.to_string()}})
+                    );
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Err(error) => {
+            eprintln!("{}", serde_json::json!({"error":error}));
+            ExitCode::FAILURE
+        }
+    }
+}

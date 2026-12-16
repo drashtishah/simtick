@@ -1,0 +1,232 @@
+//! Machine-readable hints for planning a trial and challenging its result.
+use serde_json::{Value, json};
+use simtick::{
+    analysis::Metric,
+    backtest::{Strategy, Weighting},
+    experiment::{Comparison, PhaseField, Plan},
+};
+
+pub(super) fn capabilities() -> Value {
+    json!({
+        "version": 1,
+        "scope": "Offline paired experiments on fictional monthly equity paths. Results depend on model inputs and do not forecast real returns.",
+        "usage": "simtick [--project DIR] [--json] COMMAND. JSON by default. PLAN is a JSON file or - for stdin.",
+        "commands": [
+            "capabilities", "example [cap|carbon|custom]", "schema", "validate PLAN",
+            "review --plan PLAN", "run PLAN", "status [--run ID]", "history",
+            "review --run ID [--blind]", "inspect --run ID --seed S [--month M]",
+            "logs --run ID [--seed S] [--month M] [--event E] [--severity L] [--limit N] [--offset N]",
+            "verify --run ID", "replay --run ID", "answer --run ID FILE"
+        ],
+        "design": {
+            "rule": "Copy control into comparison.variant and change exactly one top-level strategy field named by comparison.field. Both use one market per seed.",
+            "scenario": "Hold strategy and shocks fixed. Replace carbon_price or monthly_growth with comparison.values in phase order, one per phase.",
+            "limits": "1 to 10000 distinct u64 seeds. At most 1000000 companies × frames per history including month 0. Validate before running. Start small to check storage."
+        },
+        "primary": {
+            "net_return": "closing NAV / opening NAV - 1",
+            "turnover": "sum of one-way turnover",
+            "fees": "sum of costs in NAV units",
+            "mean_hhi": "mean sum of squared weights held into each return",
+            "max_drawdown": "largest fractional decline from a running NAV peak within the interval"
+        },
+        "delta": "Variant minus control by seed. Positive means larger. Absolute deltas <= 1e-12 count as ties. Phase intervals start at the previous close.",
+        "strategy_defaults": Strategy::default(),
+        "weighting": {
+            "choices": ["market", "equal", {"score":{"div":["earnings","market_cap"]}}],
+            "operands": ["price","shares","market_cap","earnings","revenue","carbon_cost",{"constant":2}],
+            "syntax": "Nest two operands under add, sub, mul, div, min or max. Only current stock data. Check units yourself. Max 16 levels and 255 nodes. Undefined arithmetic fails.",
+            "selection": "Rank positive scores descending, ties by ascending ID. Keep up to top_k and weight proportionally. Redistribute excess above cap proportionally. Too few eligible stocks to invest fully fails."
+        },
+        "units": "Annual USD flows and CO2 tonnes, USD/share price, USD/tonne carbon_price. Fractional margin, pass_through, cap and monthly_growth. Noise is monthly log revenue shock standard deviation.",
+        "model": "Revenue compounds by (1 + monthly_growth) × exp(market + sector + company shocks). Annual earnings = revenue × margin - tonnes × carbon_price × (1 - pass_through). Fixed P/E, equity floored at 1% of opening value. No opening carbon charge.",
+        "timing": "Fully invested long only, free NAV 1 at month 0. Earn prior holdings' price returns before resetting at multiples of rebalance_months using same-close data and fills. Weights drift between decisions. No dividends, taxes, slippage or liquidation.",
+        "cost": "Even a scheduled final reset costs pre_nav × turnover × cost_bps / 10000. One-way turnover = half the sum of absolute weight trades. 0 <= cost_bps < 10000.",
+        "review": "Use --blind to reason before reading prior findings. Omit --blind to see saved answers and outstanding questions. Use the answer_format template and cite manifest.json or paths under its sha256 key.",
+        "logging": "Filter event by initial, hold or rebalance and severity by info or warning. A failed simulation has a separate failure.json accessible with status.",
+        "evidence": [
+            "runs/ID/{plan,summary,manifest,review}.json",
+            "runs/ID/SEED/{market,control,variant,pair}.json",
+            "runs/ID/SEED/variant_market.json (scenario only)",
+            "runs/ID/SEED/events.jsonl"
+        ]
+    })
+}
+
+fn prompt(id: &str, question: &str, evidence: &str) -> Value {
+    json!({"id":id, "question":question, "evidence":evidence})
+}
+
+pub(super) fn checklist(plan: &Plan, run_id: Option<&str>) -> Value {
+    let (metric, calculation) = match plan.primary {
+        Metric::NetReturn => (
+            "net_return",
+            "divide final NAV by initial NAV and subtract one",
+        ),
+        Metric::Turnover => (
+            "turnover",
+            "sum half the absolute trades across stocks and months",
+        ),
+        Metric::Fees => (
+            "fees",
+            "sum pre_nav × turnover × cost_bps / 10000 in NAV units",
+        ),
+        Metric::MeanHhi => (
+            "mean_hhi",
+            "average summed squared weights from month zero through the penultimate close",
+        ),
+        Metric::MaxDrawdown => (
+            "max_drawdown",
+            "take the maximum of 1 - NAV / running peak NAV and identify both dates",
+        ),
+    };
+    let (field, pairing, variant) = match &plan.comparison {
+        Comparison::Rule { field, variant } => (
+            field.as_str(),
+            "Compare resolved strategies and use identical market frames for each pair.",
+            variant,
+        ),
+        Comparison::Scenario { field, .. } => (
+            match field {
+                PhaseField::CarbonPrice => "carbon_price",
+                PhaseField::MonthlyGrowth => "monthly_growth",
+            },
+            "Compare phase inputs, keep one strategy and match market, sector and company shocks across both markets.",
+            &plan.control,
+        ),
+    };
+    let strategies = [&plan.control, variant];
+    let mut checks = vec!["Check the decision calendar, same-close fills and final reset costs."];
+    if strategies
+        .iter()
+        .any(|s| matches!(s.weighting, Weighting::Score(_)))
+    {
+        checks.push(
+            "Recompute scores from stock inputs, check units, divisors and nonpositive exclusions.",
+        );
+    }
+    if strategies.iter().any(|s| s.top_k.is_some()) {
+        checks.push("Check top_k ranks and ties by stock ID.");
+    }
+    if strategies.iter().any(|s| s.cap.is_some()) {
+        checks.push("Check cap feasibility and redistribution at decisions, then measure drift.");
+    }
+    let checks = checks.join(" ");
+    let questions = match run_id {
+        None => vec![
+            prompt(
+                "prediction",
+                &format!(
+                    "What sign and minimum size of variant minus control in {metric} would support the hypothesis?"
+                ),
+                &format!(
+                    "Record a falsifying outcome and horizon before running. To check each arm, {calculation}."
+                ),
+            ),
+            prompt(
+                "pairing",
+                &format!("How will you isolate {field}?"),
+                pairing,
+            ),
+            prompt(
+                "strategy",
+                "Can both arms invest fully on the intended terms?",
+                &format!("Work a sample close by hand. {checks}"),
+            ),
+            prompt(
+                "sampling",
+                &format!(
+                    "What variation can {} planned seed(s) reveal?",
+                    plan.seeds.len()
+                ),
+                "Justify the shocks and seed count. Zero noise repeats the same path. Specify a sensitivity test and a model assumption that could reverse the prediction.",
+            ),
+        ],
+        Some(id) => vec![
+            prompt(
+                "integrity",
+                "Can another reader reproduce this run?",
+                &format!(
+                    "Check runs/{id}/manifest.json and plan.json. Report verify --run {id} and replay --run {id} outcomes or unresolved discrepancies."
+                ),
+            ),
+            prompt(
+                "pairing",
+                &format!("Did only {field} change as an input?"),
+                &format!("{pairing} Cite seed, month and paired values."),
+            ),
+            prompt(
+                "arithmetic",
+                &format!("Can you independently recover the {metric} delta?"),
+                &format!(
+                    "Using control.json and variant.json for a named seed, {calculation}. Subtract control from variant and compare with pair.json."
+                ),
+            ),
+            prompt(
+                "mechanism",
+                &format!("Which holdings or trades explain the effect of {field}, if any?"),
+                &format!(
+                    "Trace a seed, month and stock from market prices through weights, trades and net NAV. {checks}"
+                ),
+            ),
+            prompt(
+                "challenge",
+                &format!("Where is the evidence for the predicted {metric} effect weakest?"),
+                "Compare summary.json with per-seed and phase deltas. Report magnitude, range, sign counts, ties and a counterexample if present. Flag sparse or identical paths.",
+            ),
+            prompt(
+                "limits",
+                "Which assumptions could reverse the result?",
+                "Check floor_applied, fixed P/E and trading assumptions against the cited path. Name a follow-up test and bound the claim to the simulated conditions.",
+            ),
+        ],
+    };
+    json!({"version":1,"questions":questions})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn advertised_score_is_executable() {
+        let info = capabilities();
+        let strategy: Strategy =
+            serde_json::from_value(json!({"weighting": info["weighting"]["choices"][2]})).unwrap();
+        strategy.validate(2).unwrap();
+        assert!(matches!(strategy.weighting, Weighting::Score(_)));
+    }
+
+    #[test]
+    fn prompts_follow_design_and_stage() {
+        let mut plan = Plan {
+            schema_version: 1,
+            question: "Do caps reduce concentration?".into(),
+            hypothesis: "Lower HHI".into(),
+            primary: Metric::MeanHhi,
+            seeds: vec![2],
+            scenario: serde_json::from_str(include_str!("../../scenarios/carbon.json")).unwrap(),
+            control: Strategy::default(),
+            comparison: Comparison::Rule {
+                field: "cap".into(),
+                variant: Strategy {
+                    cap: Some(0.5),
+                    ..Default::default()
+                },
+            },
+        };
+        plan.validate().unwrap();
+        let before = checklist(&plan, None).to_string();
+        assert!(before.contains("mean_hhi") && before.contains("cap feasibility"));
+        assert!(!before.contains("replay"));
+        plan.primary = Metric::Fees;
+        plan.comparison = Comparison::Scenario {
+            field: PhaseField::CarbonPrice,
+            values: vec![0.; plan.scenario.phases.len()],
+        };
+        plan.validate().unwrap();
+        let after = checklist(&plan, Some("demo")).to_string();
+        assert!(after.contains("fees") && after.contains("carbon_price"));
+        assert!(after.contains("replay --run demo") && !after.contains("cap feasibility"));
+    }
+}

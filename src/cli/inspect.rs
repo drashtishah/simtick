@@ -1,0 +1,234 @@
+//! Reconstruct a close from saved evidence without rerunning the generator.
+use super::io::load;
+use serde::Serialize;
+use serde_json::{Value, json};
+use simtick::{
+    Error, Result,
+    analysis::Pair,
+    backtest::{Backtest, Record},
+    experiment::{Comparison, Plan},
+    generator::{Frame, Market},
+};
+use std::{collections::BTreeMap, path::Path};
+
+pub(super) fn inspect(dir: &Path, seed: u64, month: Option<u32>) -> Result<Value> {
+    let plan: Plan = load(&dir.join("plan.json"))?;
+    if !plan.seeds.contains(&seed) {
+        return Err(Error::new(
+            "unknown_seed",
+            "seed",
+            format!("Seed {seed} was not run"),
+            "Choose a seed from plan.json",
+        ));
+    }
+    let dir = dir.join(seed.to_string());
+    let Some(month) = month else {
+        return Ok(json!(load::<Pair>(&dir.join("pair.json"))?));
+    };
+
+    let market: Market = load(&dir.join("market.json"))?;
+    let alternative: Market;
+    let variant_market = match plan.comparison {
+        Comparison::Rule { .. } => &market,
+        Comparison::Scenario { .. } => {
+            alternative = load(&dir.join("variant_market.json"))?;
+            &alternative
+        }
+    };
+    let a = load(&dir.join("control.json"))?;
+    let b = load(&dir.join("variant.json"))?;
+    let control = close(&market, &a, month)?;
+    let variant = close(variant_market, &b, month)?;
+    Ok(json!({
+        "seed": seed, "month": month, "control": control, "variant": variant,
+        "net_return_delta": variant.net_return - control.net_return
+    }))
+}
+
+#[derive(Serialize)]
+struct Close<'a> {
+    #[serde(flatten)]
+    frame: &'a Frame,
+    record: &'a Record,
+    opening_nav: f64,
+    contributions: BTreeMap<&'a str, Contribution>,
+    gross_return: f64,
+    cost_return: f64,
+    net_return: f64,
+}
+
+#[derive(Serialize)]
+struct Contribution {
+    opening_price: f64,
+    opening_weight: f64,
+    price_return: f64,
+    contribution: f64,
+}
+
+fn close<'a>(market: &'a Market, path: &'a Backtest, month: u32) -> Result<Close<'a>> {
+    let invalid = || {
+        Error::new(
+            "invalid_evidence",
+            "month",
+            format!("Incomplete or inconsistent history for month {month}"),
+            "Verify the run and check the market and account records",
+        )
+    };
+    let at = |m: u32| {
+        let frame = market.frames.get(m as usize).ok_or_else(invalid)?;
+        let record = path.records.get(m as usize).ok_or_else(invalid)?;
+        if frame.month != m || record.month != m || frame.stocks.is_empty() || record.nav <= 0.0 {
+            return Err(invalid());
+        }
+        Ok((frame, record))
+    };
+    if month as usize >= market.frames.len() {
+        return Err(Error::new(
+            "unknown_month",
+            "month",
+            format!("No market frame for month {month}"),
+            "Choose month 0 through the last close in pair.json",
+        ));
+    }
+    let (frame, record) = at(month)?;
+    let mut contributions = BTreeMap::new();
+    let mut opening_nav = 1.0;
+    // No price interval precedes the free endowment at month zero.
+    if let Some(previous) = month.checked_sub(1) {
+        let (before, account) = at(previous)?;
+        opening_nav = account.nav;
+        if before.stocks.len() != frame.stocks.len() {
+            return Err(invalid());
+        }
+        for (old, stock) in before.stocks.iter().zip(&frame.stocks) {
+            let opening_weight = *account.weights.get(&stock.id).ok_or_else(invalid)?;
+            let price_return = stock.price / old.price - 1.0;
+            if old.id != stock.id
+                || old.price <= 0.0
+                || stock.price <= 0.0
+                || !price_return.is_finite()
+            {
+                return Err(invalid());
+            }
+            contributions.insert(
+                stock.id.as_str(),
+                Contribution {
+                    opening_price: old.price,
+                    opening_weight,
+                    price_return,
+                    contribution: opening_weight * price_return,
+                },
+            );
+        }
+    }
+    let gross_return = record.pre_nav / opening_nav - 1.0;
+    let cost_return = -record.cost / opening_nav;
+    let net_return = record.nav / opening_nav - 1.0;
+    if ![gross_return, cost_return, net_return]
+        .iter()
+        .all(|r| r.is_finite())
+    {
+        return Err(invalid());
+    }
+    Ok(Close {
+        frame,
+        record,
+        opening_nav,
+        contributions,
+        gross_return,
+        cost_return,
+        net_return,
+    })
+}
+
+/// Called with a freshly generated path whose records match the market frames.
+pub(super) fn events(
+    id: &str,
+    seed: u64,
+    arm: &str,
+    market: &Market,
+    path: &Backtest,
+) -> Vec<Value> {
+    market.frames.iter().zip(&path.records).map(|(frame, record)| {
+        let event = if record.month == 0 { "initial" } else if record.rebalanced { "rebalance" } else { "hold" };
+        let floors: Vec<_> = frame.stocks.iter().filter(|s| s.floor_applied).map(|s| &s.id).collect();
+        let mut exclusions = BTreeMap::new();
+        let mut capped = Vec::new();
+        for (stock, reason) in &record.reasons {
+            match reason.as_str() {
+                "capped" => capped.push(stock),
+                "nonpositive" | "outside_top_k" => { exclusions.insert(stock, reason); }
+                _ => {}
+            }
+        }
+        json!({
+            "run_id": id, "seed": seed, "arm": arm, "month": record.month, "phase": frame.phase,
+            "severity": if floors.is_empty() { "info" } else { "warning" },
+            "event": event, "valuation_floor": floors, "exclusions": exclusions, "capped": capped,
+            "turnover": record.turnover, "cost": record.cost, "pre_nav": record.pre_nav, "nav": record.nav
+        })
+    }).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use simtick::{
+        backtest::{Strategy, Weighting, run},
+        generator::Stock,
+    };
+
+    #[test]
+    fn drift_and_reset_reconcile_to_the_previous_close() {
+        // Same two-stock example as src/backtest/README.md.
+        let market = Market {
+            frames: (0..=2)
+                .map(|month| Frame {
+                    month,
+                    stocks: vec![
+                        Stock {
+                            id: "A".into(),
+                            shares: 1.,
+                            price: f64::from(month + 1),
+                            ..Default::default()
+                        },
+                        Stock {
+                            id: "B".into(),
+                            shares: 1.,
+                            price: 1.,
+                            floor_applied: month == 2,
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                })
+                .collect(),
+        };
+        let path = run(
+            &market,
+            &Strategy {
+                weighting: Weighting::Equal,
+                rebalance_months: 2,
+                cost_bps: 100.,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(close(&market, &path, 0).unwrap().contributions.is_empty());
+        let last = close(&market, &path, 2).unwrap();
+        assert_eq!(last.opening_nav, 1.5);
+        assert_eq!(last.contributions["A"].opening_weight, 2. / 3.);
+        assert!(
+            (last.contributions["A"].contribution + last.cost_return - last.net_return).abs()
+                < 1e-12
+        );
+        assert!((last.net_return - 0.33).abs() < 1e-12);
+        assert!(close(&market, &path, 3).is_err());
+        let log = events("test", 1, "control", &market, &path);
+        assert_eq!(log[0]["event"], "initial");
+        assert_eq!(log[1]["event"], "hold");
+        assert_eq!(log[2]["event"], "rebalance");
+        assert_eq!(log[2]["severity"], "warning");
+        assert_eq!(log[2]["valuation_floor"], json!(["B"]));
+    }
+}
