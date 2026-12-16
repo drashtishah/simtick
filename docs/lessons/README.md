@@ -12,3 +12,4 @@ Each milestone links to a focused Git checkpoint. The explanations refer to the 
 | What happens if the signal arrives late? | [Delay the decision](../../src/backtest/README.md#delay-a-signal) | [Timing](https://github.com/drashtishah/simtick/commit/a3defdc) |
 | How much does an estimated effect vary? | [Read the paired uncertainty](../research/controlled-experiments.md) | [Monte Carlo precision](https://github.com/drashtishah/simtick/commit/ce9b74d) |
 | Does trading cost change the cap's effect? | [Reproduce a 64-history experiment](cost-sensitivity.md) | [Interaction test](https://github.com/drashtishah/simtick/commit/f477940) |
+| How does Rust know what 0.30 means? | [Trace the units in a trade](type-safety.md) | [Typed portfolio accounts](https://github.com/drashtishah/simtick/commit/b546f72) |

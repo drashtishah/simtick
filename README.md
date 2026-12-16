@@ -24,7 +24,7 @@ simtick status
 
 If the compiler version differs from the toolchain file, run `rustup show active-toolchain` to see which setting selected it.
 
-For a Rust beginner, [the stack and code guide](docs/decisions/0002-rust-and-agents.md) explains the types and where each decision lives.
+For a Rust beginner, [the stack and code guide](docs/decisions/0002-rust-and-agents.md) explains the types and where each decision lives. [Follow one trade](docs/lessons/type-safety.md) to see why Rust distinguishes portfolio weights from turnover.
 
 The first result shows how a 40% stock cap changed concentration. Each pair shares one market history. Read `variant_minus_control.mean` as the average difference in the primary measure across seeds. A negative change in mean HHI means holdings became less concentrated by weight. Risk also depends on how stocks move together.
 
@@ -69,6 +69,7 @@ The included inputs are illustrative. Simulated frequencies describe this model.
 | Company exposures or the economic story | [Scenario inputs and units](scenarios/README.md) |
 | Shock process or valuation | [Market generation](src/generator/README.md) |
 | Scoring formulas, selection, caps or trading | [Portfolio decisions](src/backtest/README.md) |
+| Fee rates, weights, portfolio value and returns | [Units](src/units.rs) |
 | Which comparisons are valid | [Experiment validation](src/experiment.rs) |
 | Metric definitions and sampling uncertainty | [Analysis](src/analysis/README.md) |
 | CLI, evidence and review prompts | [Agent workflow](src/cli/README.md) |

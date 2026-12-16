@@ -16,10 +16,11 @@ cargo test --locked --release --test calibration -- --ignored --nocapture
 | Check | What it can catch |
 | --- | --- |
 | [Markets](market.rs) | Wrong charge, changing the past, reversed phase growth, unaligned shocks or missing covariance. The fixed-seed 10,000-month diagnostic targets the model's stated log-shock moments. |
+| [Unit examples](../src/units.rs) | Confusing a holding with turnover, using a fee rate as a cap or deducting a return from NAV. Run the positive example and the three compiler rejection cases with `cargo test --locked --doc`. |
 | [Portfolios](portfolio.rs) | Weights that fail to sum to one, incorrect redistribution, disappearing allocations, fees and trades credited to the wrong period. Includes generated cases with proptest. |
 | [Experiments](experiment.rs) | Unannounced changes, duplicate seeds, timeline mismatch and incorrect paired uncertainty. |
 | [CLI](cli.rs) | Broken handoffs, tampering, misleading filters, invalid findings, inconsistent standalone markets or failed replay. |
-| [Previous releases](compatibility.rs) | An older [synthetic search and scenario](fixtures/README.md) that no longer replay, or missing uncertainty reported as zero. |
+| [Previous releases](compatibility.rs) | Broken replay of a [0.2.1 search, 0.2.1 scenario or 0.3.0 reproduction](fixtures/README.md), or missing uncertainty reported as zero. |
 | [History](history.rs) and [reproduction](management.rs) | A damaged row hiding other attempts, lost source records, inherited findings or new runs written into an older run. |
 | [Comparisons](compare.rs) and [archives](export.rs) | Misaligned seeds, false equality across units, missing market files, overwritten destinations or lost answers. |
 | [Independent Python calculations](../verification/README.md) | Disagreement with exact fractions, an exhaustive cap calculation or independently computed paired statistics. |

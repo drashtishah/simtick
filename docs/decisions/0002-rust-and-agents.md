@@ -19,9 +19,11 @@ Separate checks use [Python](../../verification/README.md) for exact fractions, 
 
 A struct names the data that travel together. `Scenario` groups companies, noise and ordered phases. `Strategy` describes how the portfolio chooses holdings. An enum makes the allowed choices visible. `Comparison::Rule` changes a strategy on one history. `Comparison::Scenario` changes economic inputs for the same strategy. The compiler asks us to handle each case in an exhaustive match.
 
-`Option<f64>` distinguishes an absent cap from a number. `Result<T>` makes a possible failure part of a function's return type. An ampersand in `&Market` means a function borrows the history. That lets two backtests read the same inputs.
+`Option<PortfolioWeight>` distinguishes an absent cap from a limit on the weight of a holding. `Result<T>` makes a possible failure part of a function's return type. An ampersand in `&Market` means a function borrows the history. That lets two backtests read the same inputs.
 
-Most numeric fields use `f64`. This is convenient for simulated prices and ratios and means the compiler cannot tell a weight from a basis-point rate. `Strategy::transaction_cost` owns the fee conversion. A cost of 25 basis points means a rate of 0.0025 per unit of turnover. The Rust tests check that relationship at known values. Introduce a distinct unit type when repeated conversions or similar-looking arguments make a mistake likely. A new type can preserve plain JSON numbers with transparent serialization and checked conversion. See [Rust API guidance on type safety](https://rust-lang.github.io/api-guidelines/type-safety.html).
+A [worked example](../lessons/type-safety.md) shows how `BasisPoints::cost_on` combines a rate with NAV and turnover. Each [unit](../../src/units.rs) wraps an `f64` and serializes as a plain JSON number. Rust checks that the types fit together. Strategy validation and numerical checks enforce ranges in context. Prices and scores still use `f64`. See [Rust API guidance on type safety](https://rust-lang.github.io/api-guidelines/type-safety.html).
+
+`StrategyField` names the six settings a rule comparison can change. Check the whole resolved strategy to detect any second change. Inside the CLI, keep run and search IDs separate. Use typed records for comparisons, selection and history. Convert to JSON where data leave the program or where a field can carry several shapes, such as the description of a change.
 
 ## When a decision changes
 
