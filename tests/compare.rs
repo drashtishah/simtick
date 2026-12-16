@@ -117,6 +117,13 @@ fn identical_zero_effects_still_require_the_same_measure_and_seeds() {
             report["left"]["variant_minus_control"],
             report["right"]["variant_minus_control"]
         );
+        // A pair file records all measures, and the selected delta can be zero
+        // in both. Byte equality alone cannot identify the chosen measure.
+        if ids[0] == &a {
+            assert_eq!(report["same_primary"], false);
+            assert_eq!(report["matching_pair_count"], 3);
+            assert_eq!(report["same_pairs"], true);
+        }
         assert_eq!(report["same_aggregate"], false);
         assert_eq!(report["same_results"], false);
         assert!(report["primary_delta_difference"].is_null());
