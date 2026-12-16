@@ -32,6 +32,14 @@ cargo mutants -f src/backtest/mod.rs -f src/generator/mod.rs -f src/experiment.r
 
 On the initial implementation, version 27.1.0 of the tool tested 66 selected changes. Two escaped detection. One removed the opening phase label and one reversed the sales growth rate. After adding [the regression case](market.rs), rerunning the targeted set caught all 66. The count can change as the code evolves. This run preceded the signal-delay and precision additions. It covers a subset of the code.
 
+On [the 0.2.0 build](https://github.com/drashtishah/simtick/commit/d48d6cf), the tests caught all 23 changes in a second selection. Fourteen altered the calculations for sample standard deviation and Monte Carlo standard error. Two forced a scheduled rebalance to happen always or never. Seven altered fee comparisons, market and seed matching, or the subtraction that measures how the cap effect changes with fees. This selection does not cover every part of the signal delay or uncertainty calculations.
+
+```sh
+cargo mutants -f src/backtest/mod.rs -f src/analysis/mod.rs -f src/cli/sensitivity.rs \
+  -F 'replace (/|-) with .* in (summarize|sensitivity)$|replace match guard m %|replace (==|!=) with .* in (at_cost|sensitivity)$' \
+  --no-shuffle --timeout 45
+```
+
 ## What a passing result means
 
 The checks exercise the stated assumptions. Another economic model may produce different results. See [the research notes](../docs/research/README.md) before interpreting a comparison.
