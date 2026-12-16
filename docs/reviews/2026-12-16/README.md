@@ -10,6 +10,8 @@ The [follow-up testing review](testing-expansion.md) tracks the new search comma
 
 The [search verification review](search-verification.md) shows how an ambiguous record could pass replay, how the reader changed and which historical runs still work.
 
+The [architecture review](architecture.md) follows one company through the Rust modules and compares two edits against the same saved experiment.
+
 Paths in this table start at the repository root. The links go to the detailed reviews.
 
 | Review | Implementation and tests | Evidence and disposition |
