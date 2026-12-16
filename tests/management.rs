@@ -165,3 +165,38 @@ fn findings_stay_with_the_source_and_broken_evidence_is_isolated() {
     fs::write(&record, content).unwrap();
     cli(p, &["verify", "--run", id], false);
 }
+
+#[test]
+fn only_the_new_builds_reproduction_can_be_reused_for_a_fee_study() {
+    let work = tempfile::tempdir().unwrap();
+    let p = work.path();
+    cli(
+        Path::new(SEARCH),
+        &["archive", RULE, "--to", p.to_str().unwrap()],
+        true,
+    );
+    let copied = cli(p, &["compare", RULE, RULE, "--from", SEARCH], true);
+    assert_eq!(copied["same_results"], true);
+    let fees = |id: &str, ok| {
+        cli(
+            p,
+            &["cost-sensitivity", "--run", id, "--cost-bps", "25"],
+            ok,
+        )
+    };
+    assert_eq!(fees(RULE, false)["error"]["code"], "different_build");
+    assert_eq!(
+        cli(p, &["history"], true)["attempts"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let child = cli(p, &["reproduce", RULE], true);
+    let id = child["run_id"].as_str().unwrap();
+    let report = fees(id, true);
+    assert_eq!(report["matched_markets"], 1);
+    assert_eq!(report["first"]["run_id"], id);
+    assert_eq!(report["second"]["cost_bps"], 25.0);
+    assert_eq!(report["change_in_effect"]["mean"], 0.0);
+}
