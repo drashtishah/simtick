@@ -16,6 +16,8 @@ The [naming review](naming.md) looks at where a beginner might confuse a company
 
 The [Rust upgrade](rust-upgrade.md) checks the shared toolchain, how Simtick tracks it in saved runs and whether earlier results still replay.
 
+The [experiment management review](experiment-management.md) traces 0.3.0 through older file formats, matched comparisons, private archive copies and a new reproduction record.
+
 Paths in this table start at the repository root. The links go to the detailed reviews.
 
 | Review | Implementation and tests | Evidence and disposition |
