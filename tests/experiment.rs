@@ -101,6 +101,83 @@ fn static_prices_and_phase_boundaries() {
 }
 
 #[test]
+fn paired_growth_reconciles_phases_during_a_continuing_fall() {
+    let mut p = plan();
+    p.primary = Metric::NetReturn;
+    p.control.cost_bps = 25.;
+    p.control.signal_lag_months = 1;
+    p.control.rebalance_months = 2;
+    // Extend the selloff into the final phase, with a milder fall in the variant.
+    p.scenario.phases[2].monthly_growth = -0.10;
+    p.comparison = Comparison::Scenario {
+        field: PhaseField::MonthlyGrowth,
+        values: vec![0.025, -0.08, -0.06],
+    };
+    let design = p.validate().unwrap();
+    let seed = p.seeds[0];
+    let a = generate(&p.scenario, seed).unwrap();
+    let b = generate(&design.alternative.unwrap(), seed).unwrap();
+    assert_eq!(a.frames[..=8], b.frames[..=8]);
+    for (x, y) in a.frames[9..].iter().zip(&b.frames[9..]) {
+        assert_eq!(x.market_shock, y.market_shock);
+        for (s, t) in x.stocks.iter().zip(&y.stocks) {
+            assert_eq!(s.sector_shock, t.sector_shock);
+            assert_eq!(s.company_shock, t.company_shock);
+            assert!(t.revenue > s.revenue);
+        }
+    }
+
+    let control = run(&a, &p.control).unwrap();
+    let variant = run(&b, &design.strategy).unwrap();
+    let pair = compare(seed, &p.scenario, p.primary, &control, &variant).unwrap();
+    assert!(pair.overall.primary_delta > 0.);
+    for (path, overall, phases) in [
+        (
+            &control,
+            &pair.overall.control,
+            pair.phases.iter().map(|p| &p.control).collect::<Vec<_>>(),
+        ),
+        (
+            &variant,
+            &pair.overall.variant,
+            pair.phases.iter().map(|p| &p.variant).collect::<Vec<_>>(),
+        ),
+    ] {
+        assert_eq!(path.records[8].signal_month, Some(7));
+        assert_eq!(path.records[9].signal_month, None);
+        assert!(path.records[7].nav > path.records[8].nav);
+        assert!(path.records[8].nav > path.records[9].nav);
+        assert!(overall.fees > 0. && overall.turnover > 0.);
+        let compounded = phases.iter().map(|m| 1. + m.net_return).product::<f64>();
+        assert!((compounded - 1. - overall.net_return).abs() < 1e-12);
+        assert!((phases.iter().map(|m| m.fees).sum::<f64>() - overall.fees).abs() < 1e-12);
+        assert!((phases.iter().map(|m| m.turnover).sum::<f64>() - overall.turnover).abs() < 1e-12);
+
+        // Enumerate every earlier close and later trough within each interval.
+        assert_eq!(phases.len(), 3);
+        for (m, range) in phases
+            .into_iter()
+            .chain([overall])
+            .zip([0..=6, 6..=8, 8..=12, 0..=12])
+        {
+            let rows = &path.records[range];
+            // The opening close already includes any fee charged by the previous phase.
+            let fees: f64 = rows[1..].iter().map(|r| r.cost).sum();
+            let turnover: f64 = rows[1..].iter().map(|r| r.turnover).sum();
+            assert!((m.fees - fees).abs() < 1e-12);
+            assert!((m.turnover - turnover).abs() < 1e-12);
+            let mut worst = 0.0_f64;
+            for (i, high) in rows.iter().enumerate() {
+                for low in &rows[i + 1..] {
+                    worst = worst.max((high.nav - low.nav) / high.nav);
+                }
+            }
+            assert!((m.max_drawdown - worst).abs() < 1e-12);
+        }
+    }
+}
+
+#[test]
 fn one_period_reversal_and_drawdown() {
     let mut p = plan();
     p.scenario.phases.truncate(1);
