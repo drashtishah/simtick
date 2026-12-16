@@ -1,0 +1,51 @@
+name: Verify Simtick
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'tests/**', 'verification/**', 'scenarios/**', 'Cargo.*', 'build.rs', '.github/workflows/verify.yml']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check locked Rust and Python tests
+        run: |
+          rustup toolchain install 1.93.0 --profile minimal --component rustfmt,clippy
+          rustup override set 1.93.0
+          rustc -vV
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+          cargo build --locked
+          python3 verification/oracle.py -v
+          python3 verification/delayed.py -v
+          python3 verification/cost_sensitivity.py
+      - name: Repeated sampling with steady and clustered volatility
+        if: runner.os == 'Linux'
+        run: cargo test --locked --release --test calibration -- --ignored --nocapture
+
+  timing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check the production signal calendar with Kani
+        run: |
+          cargo install --locked kani-verifier --version 0.68.0
+          cargo kani setup
+          kani verification/schedule.rs
