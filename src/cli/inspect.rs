@@ -26,19 +26,19 @@ pub(super) fn inspect(dir: &Path, seed: u64, month: Option<u32>) -> Result<Value
         return Ok(json!(load::<Pair>(&dir.join("pair.json"))?));
     };
 
-    let market: Market = load(&dir.join("market.json"))?;
-    let alternative: Market;
+    let control_market: Market = load(&dir.join("market.json"))?;
+    let separate_market: Market;
     let variant_market = match plan.comparison {
-        Comparison::Rule { .. } => &market,
+        Comparison::Rule { .. } => &control_market,
         Comparison::Scenario { .. } => {
-            alternative = load(&dir.join("variant_market.json"))?;
-            &alternative
+            separate_market = load(&dir.join("variant_market.json"))?;
+            &separate_market
         }
     };
-    let a = load(&dir.join("control.json"))?;
-    let b = load(&dir.join("variant.json"))?;
-    let control = close(&market, &a, month)?;
-    let variant = close(variant_market, &b, month)?;
+    let control_backtest = load(&dir.join("control.json"))?;
+    let variant_backtest = load(&dir.join("variant.json"))?;
+    let control = close(&control_market, &control_backtest, month)?;
+    let variant = close(variant_market, &variant_backtest, month)?;
     Ok(json!({
         "seed": seed, "month": month, "control": control, "variant": variant,
         "net_return_delta": variant.net_return - control.net_return
@@ -69,7 +69,7 @@ struct Contribution {
     contribution: f64,
 }
 
-fn close<'a>(market: &'a Market, path: &'a Backtest, month: u32) -> Result<Close<'a>> {
+fn close<'a>(market: &'a Market, backtest: &'a Backtest, month: u32) -> Result<Close<'a>> {
     let invalid = || {
         Error::new(
             "invalid_evidence",
@@ -80,7 +80,7 @@ fn close<'a>(market: &'a Market, path: &'a Backtest, month: u32) -> Result<Close
     };
     let at = |m: u32| {
         let frame = market.frames.get(m as usize).ok_or_else(invalid)?;
-        let record = path.records.get(m as usize).ok_or_else(invalid)?;
+        let record = backtest.records.get(m as usize).ok_or_else(invalid)?;
         if frame.month != m || record.month != m || frame.stocks.is_empty() || record.nav <= 0.0 {
             return Err(invalid());
         }
@@ -98,17 +98,17 @@ fn close<'a>(market: &'a Market, path: &'a Backtest, month: u32) -> Result<Close
     let mut contributions = BTreeMap::new();
     let mut opening_nav = 1.0;
     // No price interval precedes the free endowment at month zero.
-    if let Some(previous) = month.checked_sub(1) {
-        let (before, account) = at(previous)?;
-        opening_nav = account.nav;
-        if before.stocks.len() != frame.stocks.len() {
+    if let Some(previous_month) = month.checked_sub(1) {
+        let (previous_frame, previous_record) = at(previous_month)?;
+        opening_nav = previous_record.nav;
+        if previous_frame.stocks.len() != frame.stocks.len() {
             return Err(invalid());
         }
-        for (old, stock) in before.stocks.iter().zip(&frame.stocks) {
-            let opening_weight = *account.weights.get(&stock.id).ok_or_else(invalid)?;
-            let price_return = stock.price / old.price - 1.0;
-            if old.id != stock.id
-                || old.price <= 0.0
+        for (previous_stock, stock) in previous_frame.stocks.iter().zip(&frame.stocks) {
+            let opening_weight = *previous_record.weights.get(&stock.id).ok_or_else(invalid)?;
+            let price_return = stock.price / previous_stock.price - 1.0;
+            if previous_stock.id != stock.id
+                || previous_stock.price <= 0.0
                 || stock.price <= 0.0
                 || (!price_return.is_finite() && opening_weight != 0.)
             {
@@ -117,7 +117,7 @@ fn close<'a>(market: &'a Market, path: &'a Backtest, month: u32) -> Result<Close
             contributions.insert(
                 stock.id.as_str(),
                 Contribution {
-                    opening_price: old.price,
+                    opening_price: previous_stock.price,
                     opening_weight,
                     price_return: price_return.is_finite().then_some(price_return),
                     contribution: if opening_weight == 0. {
@@ -147,8 +147,8 @@ fn close<'a>(market: &'a Market, path: &'a Backtest, month: u32) -> Result<Close
             "Stock contributions plus cost_return total {attributed}, but NAV implies {net_return}. Check for lost precision before interpreting the contributions."
         ));
     let lagged_signal = match record.signal_month {
-        Some(s) if s > month => return Err(invalid()),
-        Some(s) if s < month => Some(at(s)?.0),
+        Some(signal_month) if signal_month > month => return Err(invalid()),
+        Some(signal_month) if signal_month < month => Some(at(signal_month)?.0),
         _ => None,
     };
     Ok(Close {
@@ -170,9 +170,9 @@ pub(super) fn events(
     seed: u64,
     arm: &str,
     market: &Market,
-    path: &Backtest,
+    backtest: &Backtest,
 ) -> Vec<Value> {
-    market.frames.iter().zip(&path.records).map(|(frame, record)| {
+    market.frames.iter().zip(&backtest.records).map(|(frame, record)| {
         let event = if record.month == 0 { "initial" } else if record.rebalanced { "rebalance" } else { "hold" };
         let floors: Vec<_> = frame.stocks.iter().filter(|s| s.floor_applied).map(|s| &s.id).collect();
         let mut exclusions = BTreeMap::new();

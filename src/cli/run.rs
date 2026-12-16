@@ -14,48 +14,54 @@ use simtick::{
 };
 use std::{fs, path::Path};
 
-fn aligned(a: &Market, b: &Market) -> bool {
-    a.frames.len() == b.frames.len()
-        && a.frames.iter().zip(&b.frames).all(|(x, y)| {
-            x.month == y.month
-                && x.market_shock == y.market_shock
-                && x.stocks.len() == y.stocks.len()
-                && x.stocks.iter().zip(&y.stocks).all(|(s, t)| {
-                    s.id == t.id
-                        && s.sector == t.sector
-                        && s.sector_shock == t.sector_shock
-                        && s.company_shock == t.company_shock
-                })
-        })
+fn shocks_are_aligned(control_market: &Market, variant_market: &Market) -> bool {
+    control_market.frames.len() == variant_market.frames.len()
+        && control_market
+            .frames
+            .iter()
+            .zip(&variant_market.frames)
+            .all(|(control_frame, variant_frame)| {
+                control_frame.month == variant_frame.month
+                    && control_frame.market_shock == variant_frame.market_shock
+                    && control_frame.stocks.len() == variant_frame.stocks.len()
+                    && control_frame.stocks.iter().zip(&variant_frame.stocks).all(
+                        |(control_stock, variant_stock)| {
+                            control_stock.id == variant_stock.id
+                                && control_stock.sector == variant_stock.sector
+                                && control_stock.sector_shock == variant_stock.sector_shock
+                                && control_stock.company_shock == variant_stock.company_shock
+                        },
+                    )
+            })
 }
 
-fn trial(
+fn run_seed_pair(
     archive: &mut Archive<'_>,
     plan: &Plan,
     design: &Design,
     seed: u64,
 ) -> Result<(f64, usize)> {
-    let path = archive.dir.join(seed.to_string());
+    let seed_dir = archive.dir.join(seed.to_string());
     if !archive.replay {
-        fs::create_dir(&path).map_err(|e| disk(&path, e))?;
+        fs::create_dir(&seed_dir).map_err(|e| disk(&seed_dir, e))?;
     }
     // Replay calculations from exact saved inputs, independent of any future RNG changes.
     let read_market = |name: &str, scenario| {
         if archive.replay {
-            load(&path.join(name))
+            load(&seed_dir.join(name))
         } else {
             generate(scenario, seed)
         }
     };
-    let control = read_market("market.json", &plan.scenario).map_err(|e| e.at("control"))?;
-    let alt = design
+    let control_market = read_market("market.json", &plan.scenario).map_err(|e| e.at("control"))?;
+    let separate_market = design
         .alternative
         .as_ref()
-        .map(|s| read_market("variant_market.json", s))
+        .map(|scenario| read_market("variant_market.json", scenario))
         .transpose()
         .map_err(|e| e.at("variant"))?;
-    let variant = alt.as_ref().unwrap_or(&control);
-    if alt.is_some() && !aligned(&control, variant) {
+    let variant_market = separate_market.as_ref().unwrap_or(&control_market);
+    if separate_market.is_some() && !shocks_are_aligned(&control_market, variant_market) {
         return Err(Error::new(
             "unpaired_shocks",
             "scenario",
@@ -63,27 +69,38 @@ fn trial(
             "Check sector, identity and time alignment",
         ));
     }
-    archive.record(&format!("{seed}/market.json"), &control)?;
-    if alt.is_some() {
-        archive.record(&format!("{seed}/variant_market.json"), variant)?;
+    archive.record(&format!("{seed}/market.json"), &control_market)?;
+    if separate_market.is_some() {
+        archive.record(&format!("{seed}/variant_market.json"), variant_market)?;
     }
-    let a = backtest::run(&control, &plan.control).map_err(|e| e.at("control"))?;
-    let b = backtest::run(variant, &design.strategy).map_err(|e| e.at("variant"))?;
-    let pair = compare(seed, &plan.scenario, plan.primary, &a, &b)?;
-    archive.record(&format!("{seed}/control.json"), &a)?;
-    archive.record(&format!("{seed}/variant.json"), &b)?;
+    let control_backtest =
+        backtest::run(&control_market, &plan.control).map_err(|e| e.at("control"))?;
+    let variant_backtest =
+        backtest::run(variant_market, &design.strategy).map_err(|e| e.at("variant"))?;
+    let pair = compare(
+        seed,
+        &plan.scenario,
+        plan.primary,
+        &control_backtest,
+        &variant_backtest,
+    )?;
+    archive.record(&format!("{seed}/control.json"), &control_backtest)?;
+    archive.record(&format!("{seed}/variant.json"), &variant_backtest)?;
     archive.record(&format!("{seed}/pair.json"), &pair)?;
-    let mut logs = vec![];
-    let mut warnings = 0;
-    for (arm, market, book) in [("control", &control, &a), ("variant", variant, &b)] {
-        for event in events(&archive.manifest.run_id, seed, arm, market, book) {
-            warnings += usize::from(event["severity"] == "warning");
-            logs.extend(encode(&event)?);
-            logs.push(b'\n');
+    let mut event_log = vec![];
+    let mut warning_count = 0;
+    for (arm, market, backtest) in [
+        ("control", &control_market, &control_backtest),
+        ("variant", variant_market, &variant_backtest),
+    ] {
+        for event in events(&archive.manifest.run_id, seed, arm, market, backtest) {
+            warning_count += usize::from(event["severity"] == "warning");
+            event_log.extend(encode(&event)?);
+            event_log.push(b'\n');
         }
     }
-    archive.bytes(&format!("{seed}/events.jsonl"), &logs)?;
-    Ok((pair.overall.primary_delta, warnings))
+    archive.bytes(&format!("{seed}/events.jsonl"), &event_log)?;
+    Ok((pair.overall.primary_delta, warning_count))
 }
 
 fn execute(mut archive: Archive<'_>, plan: &Plan, design: &Design) -> Result<Value> {
@@ -91,28 +108,28 @@ fn execute(mut archive: Archive<'_>, plan: &Plan, design: &Design) -> Result<Val
     archive.record("plan.json", plan)?;
     archive.record("planning.json", &guidance::checklist(plan, None))?;
     let mut deltas = vec![];
-    let mut warnings = 0;
+    let mut warning_count = 0;
     for &seed in &plan.seeds {
-        let (delta, w) =
-            trial(&mut archive, plan, design, seed).map_err(|e| e.at(&format!("seed[{seed}]")))?;
+        let (delta, seed_warning_count) = run_seed_pair(&mut archive, plan, design, seed)
+            .map_err(|e| e.at(&format!("seed[{seed}]")))?;
         deltas.push(delta);
-        warnings += w;
+        warning_count += seed_warning_count;
     }
-    let dist = summarize(&deltas)?;
-    let examples: Vec<_> = plan
+    let distribution = summarize(&deltas)?;
+    let first_pairs: Vec<_> = plan
         .seeds
         .iter()
         .zip(&deltas)
         .take(8)
-        .map(|(s, d)| json!({"seed":s,"delta":d}))
+        .map(|(seed, delta)| json!({"seed":seed,"delta":delta}))
         .collect();
     let noise = &plan.scenario.noise;
     let deterministic = noise.company == 0. && noise.market == 0. && noise.sector == 0.;
     let precision = if deterministic {
         "All shocks are zero. Repeating seeds adds no information."
-    } else if dist.count == 1 {
+    } else if distribution.count == 1 {
         "One pair cannot estimate sampling uncertainty."
-    } else if dist.min == dist.max {
+    } else if distribution.min == distribution.max {
         "No variation in observed differences. Check nonbinding rules, structural identities and rare events."
     } else {
         "Monte Carlo SE assumes independently sampled histories under a fixed model. It excludes model uncertainty and selection bias."
@@ -121,7 +138,7 @@ fn execute(mut archive: Archive<'_>, plan: &Plan, design: &Design) -> Result<Val
         "run_id":id,"question":plan.question,"hypothesis":plan.hypothesis,
         "primary":plan.primary,"change":design.change,
         "paired_by":if design.alternative.is_some() {"aligned_background_shocks"}else{"shared_market"},
-        "variant_minus_control":dist,"all_noise_zero":deterministic,"precision":precision,"first_pairs":examples,"warning_events":warnings,
+        "variant_minus_control":distribution,"all_noise_zero":deterministic,"precision":precision,"first_pairs":first_pairs,"warning_events":warning_count,
         "scope":"Conditional on the synthetic model. Inspect the phase results, price floors and signal timing before interpreting.",
         "next":[format!("inspect --run {id} --seed {}",plan.seeds[0]),format!("review --run {id}"),format!("verify --run {id}"),format!("replay --run {id}")]
     });

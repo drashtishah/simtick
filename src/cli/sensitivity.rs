@@ -14,7 +14,7 @@ use simtick::{
 };
 use std::path::Path;
 
-fn at_cost(mut plan: Plan, bps: f64) -> Result<Plan> {
+fn at_cost(mut plan: Plan, cost_bps: f64) -> Result<Plan> {
     let Comparison::Rule { field, variant } = &mut plan.comparison else {
         return Err(Error::new(
             "requires_rule",
@@ -23,7 +23,7 @@ fn at_cost(mut plan: Plan, bps: f64) -> Result<Plan> {
             "Use a rule plan such as example cap",
         ));
     };
-    if field == "cost_bps" || plan.control.cost_bps == bps {
+    if field == "cost_bps" || plan.control.cost_bps == cost_bps {
         return Err(Error::new(
             "invalid_cost_comparison",
             "cost_bps",
@@ -31,8 +31,8 @@ fn at_cost(mut plan: Plan, bps: f64) -> Result<Plan> {
             "Compare a non-cost rule and supply a different --cost-bps",
         ));
     }
-    plan.control.cost_bps = bps;
-    variant.cost_bps = bps;
+    plan.control.cost_bps = cost_bps;
+    variant.cost_bps = cost_bps;
     plan.validate()?;
     Ok(plan)
 }
@@ -59,85 +59,86 @@ fn launch(project: &Path, plan: Plan) -> Result<String> {
     })
 }
 
-pub(super) fn sensitivity(project: &Path, run_id: Option<String>, bps: f64) -> Result<Value> {
-    let reuse = run_id.is_some();
-    let id = match run_id {
-        Some(id) => id,
+pub(super) fn sensitivity(project: &Path, run_id: Option<String>, cost_bps: f64) -> Result<Value> {
+    let reuse_baseline = run_id.is_some();
+    let baseline_id = match run_id {
+        Some(baseline_id) => baseline_id,
         None => {
             let plan = demo()?;
             // Reject an invalid second fee without writing the first run.
-            at_cost(plan.clone(), bps)?;
+            at_cost(plan.clone(), cost_bps)?;
             launch(project, plan)?
         }
     };
-    let first = locate(project, &id)?;
-    let (plan, manifest) = verify(&first, &id)?;
-    super::archive::require_current(&manifest)?;
-    let revised = at_cost(plan.clone(), bps)?;
-    if reuse {
-        super::run::replay(&first, &id)?;
+    let baseline_dir = locate(project, &baseline_id)?;
+    let (plan, baseline_manifest) = verify(&baseline_dir, &baseline_id)?;
+    super::archive::require_current(&baseline_manifest)?;
+    let changed_fee_plan = at_cost(plan.clone(), cost_bps)?;
+    if reuse_baseline {
+        super::run::replay(&baseline_dir, &baseline_id)?;
     }
-    let next = launch(project, revised)?;
-    let second = locate(project, &next)?;
-    let (_, other) = verify(&second, &next)?;
-    let mut base = Vec::new();
-    let mut changed = Vec::new();
-    let mut effects = Vec::new();
+    let changed_fee_id = launch(project, changed_fee_plan)?;
+    let changed_fee_dir = locate(project, &changed_fee_id)?;
+    let (_, changed_fee_manifest) = verify(&changed_fee_dir, &changed_fee_id)?;
+    let mut baseline_effects = Vec::new();
+    let mut changed_fee_effects = Vec::new();
+    let mut effect_changes_by_seed = Vec::new();
     for seed in &plan.seeds {
-        let name = format!("{seed}/market.json");
-        if manifest.sha256[&name] != other.sha256[&name] {
+        let market_file = format!("{seed}/market.json");
+        if baseline_manifest.sha256[&market_file] != changed_fee_manifest.sha256[&market_file] {
             return Err(Error::new(
                 "different_markets",
-                name,
+                market_file,
                 "A market changed between fee settings",
                 "Use a common generator build and platform for both runs",
             ));
         }
-        let path = format!("{seed}/pair.json");
-        let a: Pair = load(&first.join(&path))?;
-        let b: Pair = load(&second.join(&path))?;
-        if a.seed != *seed || b.seed != *seed {
+        let pair_file = format!("{seed}/pair.json");
+        let baseline_pair: Pair = load(&baseline_dir.join(&pair_file))?;
+        let changed_fee_pair: Pair = load(&changed_fee_dir.join(&pair_file))?;
+        if baseline_pair.seed != *seed || changed_fee_pair.seed != *seed {
             return Err(Error::new(
                 "misaligned_seed",
-                path,
+                pair_file,
                 "Stored pair has a different seed",
                 "Check both runs and regenerate any inconsistent pair",
             ));
         }
-        base.push(a.overall.primary_delta);
-        changed.push(b.overall.primary_delta);
-        let difference = b.overall.primary_delta - a.overall.primary_delta;
+        baseline_effects.push(baseline_pair.overall.primary_delta);
+        changed_fee_effects.push(changed_fee_pair.overall.primary_delta);
+        let change_in_effect =
+            changed_fee_pair.overall.primary_delta - baseline_pair.overall.primary_delta;
         if matches!(plan.primary, Metric::NetReturn)
             && unresolved_return(
-                difference,
+                change_in_effect,
                 plan.scenario.months(),
                 &[
-                    a.overall.control.net_return,
-                    a.overall.variant.net_return,
-                    b.overall.control.net_return,
-                    b.overall.variant.net_return,
+                    baseline_pair.overall.control.net_return,
+                    baseline_pair.overall.variant.net_return,
+                    changed_fee_pair.overall.control.net_return,
+                    changed_fee_pair.overall.variant.net_return,
                 ],
             )
         {
             return Err(Error::new(
                 "analysis_precision",
-                path,
+                pair_file,
                 "Fee interaction is unresolved at this scale and horizon",
                 format!(
-                    "Inspect runs {id} and {next}. Reduce extreme growth or shorten the interval"
+                    "Inspect runs {baseline_id} and {changed_fee_id}. Reduce extreme growth or shorten the interval"
                 ),
             ));
         }
-        effects.push(difference);
+        effect_changes_by_seed.push(change_in_effect);
     }
     Ok(json!({
         "primary":plan.primary,
         "question":plan.question,
         "method":"Within each seed subtract the original variant-minus-control effect from the new effect. Summarize these paired changes in the original metric units.",
-        "matched_markets":effects.len(),
-        "first":{"run_id":id,"cost_bps":plan.control.cost_bps,"effect":summarize(&base)?},
-        "second":{"run_id":next,"cost_bps":bps,"effect":summarize(&changed)?},
-        "change_in_effect":summarize(&effects)?,
+        "matched_markets":effect_changes_by_seed.len(),
+        "first":{"run_id":baseline_id,"cost_bps":plan.control.cost_bps,"effect":summarize(&baseline_effects)?},
+        "second":{"run_id":changed_fee_id,"cost_bps":cost_bps,"effect":summarize(&changed_fee_effects)?},
+        "change_in_effect":summarize(&effect_changes_by_seed)?,
         "scope":"The standard error describes simulation noise under the specified model. Inspect both saved runs for warnings, timing and sensitivity to the assumptions."
     }))
 }
