@@ -241,3 +241,56 @@ fn paired_precision_preserves_small_differences() {
     assert!(summarize(&[]).is_err());
     assert!(summarize(&[0., f64::NAN]).is_err());
 }
+
+#[test]
+fn averaging_must_preserve_cancellation_and_representable_extremes() {
+    let almost_zero = summarize(&[1e16, -9999999999999998., -2.25]).unwrap();
+    assert_eq!(almost_zero.mean, -1. / 12.);
+    assert_eq!(summarize(&[1e-323; 3]).unwrap().mean, 1e-323);
+    let huge = summarize(&[1e308, -1e308]).unwrap();
+    assert_eq!(huge.mean, 0.);
+    assert!((huge.monte_carlo_se.unwrap() / 1e308 - 1.).abs() < 1e-14);
+}
+
+#[test]
+fn an_unresolved_carbon_effect_cannot_be_reported_as_a_win() {
+    for (months, growth, charge) in [(360, 0.1, 50.), (300, 0.03, 0.)] {
+        let mut s = plan().scenario;
+        s.phases[2].months = months;
+        s.phases[2].monthly_growth = growth;
+        s.phases[2].carbon_price = charge;
+        let mut baseline = s.clone();
+        for phase in &mut baseline.phases {
+            phase.carbon_price = 0.;
+        }
+        let history =
+            |scenario| run(&generate(scenario, 5).unwrap(), &Strategy::default()).unwrap();
+        let a = history(&baseline);
+        let b = history(&s);
+        let result = compare(5, &s, Metric::NetReturn, &a, &b);
+        assert_eq!(result.unwrap_err().code, "analysis_precision");
+    }
+}
+
+#[test]
+fn a_phase_cannot_report_total_loss_with_a_positive_close() {
+    let mut s = plan().scenario;
+    s.companies.truncate(1);
+    s.noise.market = 0.;
+    s.noise.sector = 0.;
+    s.noise.company = 0.;
+    s.phases.truncate(2);
+    for (phase, g) in s.phases.iter_mut().zip([1., -0.5]) {
+        phase.monthly_growth = g;
+        phase.carbon_price = 0.;
+        phase.months = 60;
+    }
+    let history = run(&generate(&s, 7).unwrap(), &Strategy::default()).unwrap();
+    assert_eq!(history.records[120].nav, 1.);
+    assert_eq!(
+        compare(7, &s, Metric::MeanHhi, &history, &history)
+            .unwrap_err()
+            .code,
+        "analysis_precision"
+    );
+}

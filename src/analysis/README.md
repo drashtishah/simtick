@@ -16,3 +16,9 @@ For a static four-stock history with starting values 24, 6, 6 and 6, HHI is 19/4
 ## How variable was the result?
 
 Each seed contributes a single full-horizon difference. `sample_sd` describes variation across those differences. `monte_carlo_se` divides that estimate by the square root of the number of seeds. Both are null for one pair. If `all_noise_zero` is true, repeating the calculation cannot reveal any new information. A constant effect can also arise when the cap never binds. See [experimental design and its sources](../../docs/research/controlled-experiments.md).
+
+## Precision limits
+
+Version 0.2.1 adds compensated totals, sums before dividing by sample count and rescales extreme samples by a power of two. A rounded loss of 100% despite positive NAV stops the calculation. For a primary net return comparison the engine screens the difference against `8 × f64::EPSILON × months × larger absolute arm return` for each interval. When that scale exceeds the 1e-12 tie tolerance and contains the observed difference, the run stops with `analysis_precision`. A genuine tie at a large scale can trigger this conservative screen. It cannot certify all other results. Keep full precision in the inputs and inspect terminal NAVs.
+
+In the carbon example the market holds fixed share quantities. Without a binding floor the closing charge reduces annual earnings, capitalized at fixed multiples, by $675,000 of equity on a $42 million opening basket. The resulting −1.607143 percentage point difference is constant across seeds. A tiny nonzero standard error here can come entirely from rounding. [Stress tests](../../docs/reviews/2026-12-16/experiments.md) explain why even the sign can fail at extreme growth rates.

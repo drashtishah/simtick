@@ -1,5 +1,10 @@
 //! Summaries use the post-trade value immediately before the interval as the base.
-use crate::{Error, Result, backtest::Backtest, scenario::Scenario};
+use crate::{
+    Error, Result,
+    backtest::Backtest,
+    numeric::{Sum, sum},
+    scenario::Scenario,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -60,6 +65,17 @@ fn numeric_error() -> Error {
     )
 }
 
+const TIE: f64 = 1e-12;
+
+fn precision_error(start: u32, end: u32, message: &str) -> Error {
+    Error::new(
+        "analysis_precision",
+        format!("months[{start}..{end}]"),
+        message,
+        "Shorten the interval or reduce extreme growth or fees. Check the effect independently before interpreting its sign",
+    )
+}
+
 fn measure(path: &Backtest, start: u32, end: u32) -> Result<Measures> {
     let records = path
         .records
@@ -71,19 +87,27 @@ fn measure(path: &Backtest, start: u32, end: u32) -> Result<Measures> {
     let opening = records[0].nav;
     let mut peak = opening;
     let mut drawdown = 0.0_f64;
-    let mut turnover = 0.0;
-    let mut fees = 0.0;
-    let mut hhi = 0.0;
+    let mut turnover = Sum::default();
+    let mut fees = Sum::default();
+    let mut hhi = Sum::default();
     for pair in records.windows(2) {
         // Concentration of positions actually held through the following return.
-        hhi += pair[0].weights.values().map(|w| w * w).sum::<f64>();
+        hhi.add(sum(pair[0].weights.values().map(|w| w * w)));
         let r = &pair[1];
-        turnover += r.turnover;
-        fees += r.cost;
+        turnover.add(r.turnover);
+        fees.add(r.cost);
         peak = peak.max(r.nav);
         drawdown = drawdown.max(1.0 - r.nav / peak);
     }
     let net_return = records.last().unwrap().nav / opening - 1.0;
+    if net_return == -1.0 || drawdown == 1.0 {
+        return Err(precision_error(
+            start,
+            end,
+            "A positive NAV rounded to a total loss",
+        ));
+    }
+    let (turnover, fees, hhi) = (turnover.value(), fees.value(), hhi.value());
     if ![net_return, turnover, fees, hhi, drawdown]
         .iter()
         .all(|v| v.is_finite())
@@ -126,6 +150,19 @@ pub fn compare(
         let control = measure(a, start, end)?;
         let variant = measure(b, start, end)?;
         let primary_delta = variant.get(primary) - control.get(primary);
+        // Conservative screening heuristic, not a formal forward error bound.
+        // Two enormous, nearly equal wealth paths can lose the entire contrast.
+        if matches!(primary, Metric::NetReturn) {
+            let scale = control.net_return.abs().max(variant.net_return.abs());
+            let resolution = 8.0 * f64::EPSILON * f64::from(end - start) * scale;
+            if resolution > TIE && primary_delta.abs() <= resolution {
+                return Err(precision_error(
+                    start,
+                    end,
+                    "Return difference is unresolved at this scale and horizon",
+                ));
+            }
+        }
         Ok(Period {
             phase,
             start,
@@ -163,43 +200,35 @@ pub struct Distribution {
     pub within_tolerance: usize,
 }
 
-// Neumaier compensation recovers small terms lost when large effects cancel.
-fn mean(values: &[f64]) -> f64 {
-    let mut sum = 0.0_f64;
-    let mut correction = 0.0;
-    for &value in values {
-        let term = value / (values.len() as f64);
-        let updated = sum + term;
-        correction += if sum.abs() >= term.abs() {
-            (sum - updated) + term
-        } else {
-            (term - updated) + sum
-        };
-        sum = updated;
-    }
-    sum + correction
-}
-
 pub fn summarize(deltas: &[f64]) -> Result<Distribution> {
     if deltas.is_empty() || deltas.iter().any(|v| !v.is_finite()) {
         return Err(numeric_error());
     }
     // Center on the first difference to retain variation around a large offset.
-    let origin = deltas[0];
+    let largest = deltas.iter().fold(0.0_f64, |a, x| a.max(x.abs()));
+    // Scale by powers of two only for extreme exponents. Divide after
+    // summation so cancellation acts on the original significands.
+    let scale = if largest > 1e150 {
+        2.0_f64.powi(512)
+    } else if largest < 1e-150 {
+        2.0_f64.powi(-512)
+    } else {
+        1.0
+    };
+    let scaled = || deltas.iter().map(|x| x / scale);
+    let origin = deltas[0] / scale;
     let n = deltas.len() as f64;
-    let centered_mean = deltas.iter().map(|x| (x - origin) / n).sum::<f64>();
+    let centered_mean = sum(scaled().map(|x| x - origin)) / n;
     let sample_sd = if deltas.len() > 1 {
         // hypot avoids squaring large residuals before scaling.
-        let norm = deltas
-            .iter()
-            .fold(0.0_f64, |acc, d| acc.hypot((d - origin) - centered_mean));
-        Some(norm / (n - 1.).sqrt())
+        let norm = scaled().fold(0.0_f64, |acc, d| acc.hypot((d - origin) - centered_mean));
+        Some(norm / (n - 1.).sqrt() * scale)
     } else {
         None
     };
     let mut d = Distribution {
         count: deltas.len(),
-        mean: mean(deltas),
+        mean: sum(scaled()) / n * scale,
         sample_sd,
         monte_carlo_se: sample_sd.map(|sd| sd / n.sqrt()),
         min: f64::INFINITY,
@@ -211,9 +240,9 @@ pub fn summarize(deltas: &[f64]) -> Result<Distribution> {
     for &v in deltas {
         d.min = d.min.min(v);
         d.max = d.max.max(v);
-        if v > 1e-12 {
+        if v > TIE {
             d.positive += 1;
-        } else if v < -1e-12 {
+        } else if v < -TIE {
             d.negative += 1;
         } else {
             d.within_tolerance += 1;
