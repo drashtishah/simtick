@@ -39,3 +39,49 @@ fn previous_writer_still_supports_inspection_replay_and_selection() {
     assert_eq!(decision["selected_index"], 1);
     assert_eq!(decision["replayed_runs"], 3);
 }
+
+// Recreate the earlier 0.2.0 summary shape in a disposable directory. This
+// tests reading and the version gate, not numerical replay by the 0.2.0 engine.
+#[test]
+fn old_summaries_need_no_invented_uncertainty() {
+    use sha2::{Digest, Sha256};
+    use std::fs;
+    let tmp = tempfile::tempdir().unwrap();
+    let project = tmp.path();
+    let from = Path::new("tests/fixtures/0.2.1/searches")
+        .join(SEARCH)
+        .join("runs")
+        .join(FIRST);
+    let to = project.join("runs").join(FIRST);
+    fs::create_dir_all(to.join("7")).unwrap();
+    for folder in ["", "7"] {
+        for item in fs::read_dir(from.join(folder)).unwrap() {
+            let item = item.unwrap();
+            if item.file_type().unwrap().is_file() {
+                fs::copy(item.path(), to.join(folder).join(item.file_name())).unwrap();
+            }
+        }
+    }
+    let load = |name| serde_json::from_slice::<Value>(&fs::read(to.join(name)).unwrap()).unwrap();
+    let mut summary = load("summary.json");
+    for key in ["precision", "all_noise_zero"] {
+        summary.as_object_mut().unwrap().remove(key);
+    }
+    for key in ["sample_sd", "monte_carlo_se"] {
+        summary["variant_minus_control"]
+            .as_object_mut()
+            .unwrap()
+            .remove(key);
+    }
+    let bytes = summary.to_string();
+    let mut manifest = load("manifest.json");
+    manifest.as_object_mut().unwrap().remove("build");
+    manifest["engine"] = "0.2.0".into();
+    manifest["generator"] = "annual-pe-v1".into();
+    manifest["sha256"]["summary.json"] = format!("{:x}", Sha256::digest(&bytes)).into();
+    fs::write(to.join("summary.json"), bytes).unwrap();
+    fs::write(to.join("manifest.json"), manifest.to_string()).unwrap();
+    let result = read(project, &["status", "--run", FIRST]);
+    assert!(result["summary"].get("precision").is_none());
+    assert!(result["summary"]["variant_minus_control"]["sample_sd"].is_null());
+}

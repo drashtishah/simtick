@@ -160,7 +160,7 @@ pub(super) fn verify_selected(
     let legacy = manifest.engine == "0.2.0"
         && manifest.generator == "annual-pe-v1"
         && manifest.build.is_none();
-    let current = manifest.engine == ENGINE
+    let current = matches!(manifest.engine.as_str(), "0.2.1" | ENGINE)
         && manifest.generator == GENERATOR
         && manifest.build.as_ref().is_some_and(Build::well_formed);
     if manifest.run_id != id || !(current || legacy) {

@@ -25,8 +25,11 @@ pub(super) struct RunSummary {
     pub change: Value,
     pub paired_by: Pairing,
     pub variant_minus_control: Distribution,
-    pub all_noise_zero: bool,
-    pub precision: String,
+    // The first 0.2.0 writer predates uncertainty reporting.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub all_noise_zero: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub precision: Option<String>,
     pub first_pairs: Vec<SeedDelta>,
     pub warning_events: usize,
     pub scope: String,
@@ -182,8 +185,8 @@ fn execute(mut archive: Archive<'_>, plan: &Plan, design: &Design) -> Result<Run
             Pairing::SharedMarket
         },
         variant_minus_control: distribution,
-        all_noise_zero: deterministic,
-        precision: precision.into(),
+        all_noise_zero: Some(deterministic),
+        precision: Some(precision.into()),
         first_pairs,
         warning_events: warning_count,
         scope: "Conditional on the synthetic model. Inspect the phase results, price floors and signal timing before interpreting.".into(),
