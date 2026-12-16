@@ -1,6 +1,6 @@
 # Simtick
 
-Simtick is a planned Rust backtesting engine for fictional markets. We’re building it in public, one question at a time. This repository currently contains the project structure and research notes. There’s nothing to install or run yet.
+Simtick is a Rust backtesting engine for fictional markets. Run `cargo test --locked --test market` to check the [synthetic market generator](src/generator/README.md).
 
 **What happens to a portfolio when the world changes?**
 

@@ -1,0 +1,21 @@
+[package]
+name = "simtick"
+version = "0.1.0"
+edition = "2024"
+description = "Reproducible portfolio experiments in fictional markets"
+repository = "https://github.com/drashtishah/simtick"
+publish = false
+
+[dependencies]
+clap = { version = "4.5", features = ["derive"] }
+rand = "0.8"
+rand_chacha = "0.3"
+rand_distr = "0.4"
+schemars = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+serde_path_to_error = "0.1"
+sha2 = "0.10"
+
+[dev-dependencies]
+proptest = "1"

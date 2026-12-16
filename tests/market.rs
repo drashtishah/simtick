@@ -1,0 +1,113 @@
+use simtick::{generator::generate, scenario::Scenario};
+
+fn example() -> Scenario {
+    serde_json::from_str(include_str!("../scenarios/carbon.json")).unwrap()
+}
+
+#[test]
+fn annual_charge_is_capitalized_once() {
+    let mut s = example();
+    s.noise.market = 0.0;
+    s.noise.company = 0.0;
+    s.noise.sector = 0.0;
+    for phase in &mut s.phases {
+        phase.monthly_growth = 0.0;
+    }
+    let frames = generate(&s, 1).unwrap().frames;
+    assert_eq!(frames.len(), 13);
+    assert_eq!(frames[6].stocks[0].price, 24.0);
+    let charged = &frames[7].stocks;
+    assert_eq!(charged[0].carbon_cost, 40_000.0);
+    assert_eq!(charged[0].earnings, 1_960_000.0);
+    assert_eq!(charged[0].equity_value, 23_520_000.0);
+    assert_eq!(charged[0].price, 23.52);
+    assert!((charged[1].carbon_cost - 10_000.0).abs() < 1e-9);
+    assert_eq!(charged[1].price, 11.76);
+    assert_eq!(charged, &frames[12].stocks);
+}
+
+#[test]
+fn paired_worlds_keep_draws_aligned_when_membership_changes() {
+    let mut s = example();
+    let original = generate(&s, 42).unwrap();
+    assert_eq!(original, generate(&s, 42).unwrap());
+    assert_ne!(original, generate(&s, 41).unwrap());
+    s.companies.reverse();
+    let mut extra = s.companies[0].clone();
+    extra.id = "extra".into();
+    extra.sector = "extra".into();
+    s.companies.insert(0, extra);
+    for phase in &mut s.phases {
+        phase.carbon_price = 0.0;
+    }
+    let other = generate(&s, 42).unwrap();
+    for (a, b) in original.frames.iter().zip(&other.frames) {
+        assert_eq!(a.market_shock, b.market_shock);
+        assert_eq!(a.stocks[0].sector_shock, a.stocks[1].sector_shock);
+        for (x, y) in a.stocks.iter().zip(b.stocks.iter().rev()) {
+            assert_eq!(x.id, y.id);
+            assert_eq!(x.revenue, y.revenue);
+            assert_eq!(x.company_shock, y.company_shock);
+            assert_eq!(x.sector_shock, y.sector_shock);
+            assert!(x.price <= y.price);
+        }
+    }
+}
+
+#[test]
+fn seeded_draws_have_expected_scale_and_shared_variation() {
+    let mut s = example();
+    s.phases.truncate(1);
+    s.phases[0].months = 10_000;
+    s.phases[0].monthly_growth = 0.0;
+    let result = generate(&s, 101).unwrap();
+    // Log revenue growth has covariance market variance across sectors,
+    // plus sector variance within sectors. All three factors have mean zero.
+    let mut sums = [0.0; 4];
+    for f in &result.frames[1..] {
+        let growth =
+            |i: usize| f.market_shock + f.stocks[i].sector_shock + f.stocks[i].company_shock;
+        let x = growth(0);
+        let prior = &result.frames[f.month as usize - 1];
+        let realized = (f.stocks[0].revenue / prior.stocks[0].revenue).ln();
+        assert!((realized - x).abs() < 1e-12);
+        sums[0] += x;
+        sums[1] += x * x;
+        sums[2] += x * growth(1);
+        sums[3] += x * growth(2);
+    }
+    let [mean, second, same, different] = sums.map(|x| x / 10_000.0);
+    assert!(mean.abs() < 0.001);
+    assert!((second - 0.000725).abs() < 0.00005);
+    assert!((same - 0.000325).abs() < 0.00004);
+    assert!((different - 0.000225).abs() < 0.00004);
+}
+
+#[test]
+fn losses_are_visible_even_when_valuation_hits_floor() {
+    let mut s = example();
+    s.phases[0].carbon_price = 10_000.0;
+    let result = generate(&s, 4).unwrap();
+    let firm = &result.frames[1].stocks[0];
+    assert!(firm.earnings < 0.0 && firm.floor_applied);
+    assert_eq!(firm.price, 0.24);
+}
+
+#[test]
+fn rejects_ambiguous_identities_and_bad_inputs() {
+    let mut s = example();
+    s.companies[1].id = s.companies[0].id.clone();
+    assert_eq!(generate(&s, 0).unwrap_err().field, "companies[1].id");
+    let mut s = example();
+    s.phases[0].months = u32::MAX;
+    assert!(generate(&s, 0).is_err());
+    s.phases[0].months = 1;
+    s.noise.market = f64::NAN;
+    assert!(generate(&s, 0).is_err());
+    s.noise.market = 0.0;
+    s.companies[0].id = "a".repeat(97);
+    assert_eq!(generate(&s, 0).unwrap_err().field, "companies[0].id");
+    s.companies[0].id = "a".into();
+    s.phases[0].monthly_growth = f64::MAX;
+    assert!(generate(&s, 0).is_err());
+}

@@ -1,0 +1,14 @@
+{
+  "companies": [
+    {"id":"kiln", "sector":"materials", "revenue":10000000, "margin":0.20, "shares":1000000, "pe":12, "tonnes":1000, "pass_through":0.2},
+    {"id":"forge", "sector":"materials", "revenue":5000000, "margin":0.10, "shares":500000, "pe":12, "tonnes":1000, "pass_through":0.8},
+    {"id":"loom", "sector":"apparel", "revenue":4000000, "margin":0.15, "shares":200000, "pe":10, "tonnes":300, "pass_through":0.5},
+    {"id":"thread", "sector":"apparel", "revenue":3000000, "margin":0.10, "shares":600000, "pe":20, "tonnes":0, "pass_through":0}
+  ],
+  "noise": {"market":0.015, "sector":0.01, "company":0.02},
+  "phases": [
+    {"name":"rally", "months":6, "monthly_growth":0.025, "carbon_price":0},
+    {"name":"selloff", "months":2, "monthly_growth":-0.08, "carbon_price":50},
+    {"name":"recovery", "months":4, "monthly_growth":0.03, "carbon_price":50}
+  ]
+}
