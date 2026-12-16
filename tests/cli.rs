@@ -392,3 +392,35 @@ fn a_lost_fee_effect_cannot_be_called_a_tie() {
         "analysis_precision"
     );
 }
+
+#[test]
+fn machine_guidance_exposes_review_checks_and_safe_seed_handling() {
+    let p = Project::new();
+    let info = p.call(&["capabilities"]);
+    assert!(
+        info["reproduction"]
+            .as_str()
+            .unwrap()
+            .contains("--regenerate")
+    );
+    assert!(info["review_lenses"]["skeptic"].is_string());
+    assert!(
+        info["design"]["limits"]
+            .as_str()
+            .unwrap()
+            .contains("9007199254740991")
+    );
+    let schema = p.call(&["schema"]);
+    assert_eq!(schema["properties"]["schema_version"]["const"], 1);
+    let seeds = &schema["properties"]["seeds"];
+    assert_eq!(seeds["minItems"], 1);
+    assert_eq!(seeds["maxItems"], 10000);
+    assert_eq!(seeds["uniqueItems"], true);
+    let run = p.start("cap");
+    let id = run["run_id"].as_str().unwrap();
+    let old = json!({"question_id":"integrity","reviewer":"name","finding":"Describe the checks and any disagreement","evidence":["plan.json","summary.json"]});
+    assert_eq!(
+        p.invoke(&["answer", "--run", id, "-"], old, false)["error"]["code"],
+        "invalid_finding"
+    );
+}

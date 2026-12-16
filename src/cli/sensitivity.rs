@@ -60,6 +60,7 @@ fn launch(project: &Path, plan: Plan) -> Result<String> {
 }
 
 pub(super) fn sensitivity(project: &Path, run_id: Option<String>, bps: f64) -> Result<Value> {
+    let reuse = run_id.is_some();
     let id = match run_id {
         Some(id) => id,
         None => {
@@ -72,7 +73,11 @@ pub(super) fn sensitivity(project: &Path, run_id: Option<String>, bps: f64) -> R
     let first = locate(project, &id)?;
     let (plan, manifest) = verify(&first, &id)?;
     super::archive::require_current(&manifest)?;
-    let next = launch(project, at_cost(plan.clone(), bps)?)?;
+    let revised = at_cost(plan.clone(), bps)?;
+    if reuse {
+        super::run::replay(&first, &id)?;
+    }
+    let next = launch(project, revised)?;
     let second = locate(project, &next)?;
     let (_, other) = verify(&second, &next)?;
     let mut base = Vec::new();

@@ -15,6 +15,10 @@ struct Answer {
     evidence: Vec<String>,
 }
 
+fn placeholder(a: &Answer) -> bool {
+    a.reviewer == "name" && a.finding == "Describe the checks and any disagreement"
+}
+
 fn check(answer: &Answer, review: &Value, manifest: &Manifest) -> Result<()> {
     for (field, empty) in [
         ("reviewer", answer.reviewer.trim().is_empty()),
@@ -81,7 +85,9 @@ pub(super) fn report(dir: &Path, id: &str, blind: bool) -> Result<Value> {
     let mut done = BTreeSet::new();
     for answer in &answers {
         check(answer, &review, &manifest)?;
-        done.insert(answer.question_id.as_str());
+        if !placeholder(answer) {
+            done.insert(answer.question_id.as_str());
+        }
     }
     let pending: Vec<_> = review["questions"]
         .as_array()
@@ -102,6 +108,14 @@ pub(super) fn answer(dir: &Path, id: &str, file: &Path) -> Result<Value> {
     let review = load(&dir.join("review.json"))?;
     let a: Answer = input(file)?;
     check(&a, &review, &manifest)?;
+    if placeholder(&a) {
+        return Err(Error::new(
+            "invalid_finding",
+            "finding",
+            "Unedited review template",
+            "Describe the calculation, disagreement or unresolved issue and identify the reviewer",
+        ));
+    }
     let folder = dir.join("answers");
     fs::create_dir_all(&folder).map_err(|e| disk(&folder, e))?;
     let name = stamp()?;

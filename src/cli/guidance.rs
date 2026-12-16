@@ -9,6 +9,8 @@ use simtick::{
 pub(super) fn capabilities() -> Value {
     json!({
         "version": 1,
+        "engine": super::archive::ENGINE,
+        "build": super::archive::Build::current(),
         "scope": "Offline paired experiments on fictional monthly equity paths. Results depend on model inputs and do not forecast real returns.",
         "usage": "simtick [--project DIR] [--json] COMMAND. JSON by default. PLAN is a JSON file or - for stdin.",
         "commands": [
@@ -16,13 +18,13 @@ pub(super) fn capabilities() -> Value {
             "review --plan PLAN", "run PLAN", "status [--run ID]", "history", "cost-sensitivity [--run ID] [--cost-bps BPS]",
             "review --run ID [--blind]", "inspect --run ID --seed S [--month M]",
             "logs --run ID [--seed S] [--month M] [--event E] [--severity L] [--limit N] [--offset N]",
-            "verify --run ID", "replay --run ID", "answer --run ID FILE"
+            "verify --run ID [--regenerate]", "replay --run ID", "answer --run ID FILE"
         ],
         "generate": "Pass only the scenario object, or omit it for the built-in charged market (cap control and carbon variant). --full returns the exact market.json bytes. Redirect large outputs to a file.",
         "design": {
             "rule": "Copy control into comparison.variant and change exactly one top-level strategy field named by comparison.field. Both use one market per seed.",
             "scenario": "Hold strategy and shocks fixed. Replace carbon_price or monthly_growth with comparison.values in phase order, one per phase.",
-            "limits": "1 to 10000 distinct u64 seeds. At most 1000000 companies × frames per history including month 0. Validate before running. Start small to check storage."
+            "limits": "1 to 10000 distinct u64 seeds. Use integers through 9007199254740991 with binary64 JSON clients. Validate the resolved plan before running. At most 1000000 companies × frames per history including month 0. Validate before running. Start small to check storage."
         },
         "primary": {
             "net_return": "closing NAV / opening NAV - 1",
@@ -39,12 +41,19 @@ pub(super) fn capabilities() -> Value {
             "choices": ["market", "equal", {"score":{"div":["earnings","market_cap"]}}],
             "operands": ["price","shares","market_cap","earnings","revenue","carbon_cost",{"constant":2}],
             "syntax": "Nest two operands under add, sub, mul, div, min or max. Only stock data from the signal month. Check units yourself. Max 16 levels and 255 nodes. Undefined arithmetic fails.",
-            "selection": "Rank positive scores descending, ties by ascending ID. Keep up to top_k and weight proportionally. Redistribute excess above cap proportionally. Too few eligible stocks to invest fully fails."
+            "selection": "Rank positive scores descending. Group scores within 8 × binary64 epsilon relative to each descending group leader. Break cutoff ties by ascending ID and retain original scores for weights. Keep up to top_k and weight proportionally. Redistribute excess above cap proportionally. Too few eligible stocks to invest fully fails."
         },
         "units": "Annual USD flows and CO2 tonnes, USD/share price, USD/tonne carbon_price. Fractional margin, pass_through, cap and monthly_growth. Noise is monthly log revenue shock standard deviation.",
         "model": "Revenue compounds by (1 + monthly_growth) × exp(market + sector + company shocks). Annual earnings = revenue × margin - tonnes × carbon_price × (1 - pass_through). Fixed P/E, equity floored at 1% of opening value. No opening carbon charge.",
         "timing": "Fully invested long only, free NAV 1 at month 0. Earn prior holdings' price returns before resetting at multiples of rebalance_months using signals from signal_lag_months earlier (default 0). The initial allocation always uses month 0. Hold until a scheduled close has enough history. Weights drift between decisions. No dividends, taxes, slippage or liquidation.",
         "cost": "Even a scheduled final reset costs pre_nav × turnover × cost_bps / 10000. One-way turnover = half the sum of absolute weight trades. 0 <= cost_bps < 10000.",
+        "precision_limits":"Check earnings near break-even and near the valuation floor. The generator allows eight binary64 epsilons of the larger annual flow plus half an input step in partial pass-through times the gross bill. Extreme unresolved net comparisons can fail with analysis_precision. Review attribution_warning on inspected closes.",
+        "review_lenses":{
+            "skeptic":"Construct a matched null or counterexample. Recompute the primary effect independently, check floors, timing, fees and near ties.",
+            "research_director":"Name the strongest defensible claim, the result that could reverse it and the evidence missing for a stronger claim. Separate concentration from performance and loss from underperformance.",
+            "sources":"https://github.com/drashtishah/simtick/tree/main/docs/reviews/2026-12-16"
+        },
+        "reproduction":"verify checks saved hashes. Add --regenerate to rebuild markets from plan and seeds. replay recomputes using saved markets. Preserve the original version, source digest, platform and run ID.",
         "review": "Use --blind to reason before reading prior findings. Omit --blind to see saved answers and outstanding questions. Use the answer_format template and cite manifest.json or paths under its sha256 key.",
         "logging": "Filter event by initial, hold or rebalance and severity by info or warning. A failed simulation has a separate failure.json accessible with status.",
         "evidence": [
@@ -116,6 +125,12 @@ pub(super) fn checklist(plan: &Plan, run_id: Option<&str>) -> Value {
     if strategies.iter().any(|s| s.cap.is_some()) {
         checks.push("Check cap feasibility and redistribution at decisions, then measure drift.");
     }
+    if field == "carbon_price" {
+        checks.push("Check absorbed annual tonnes times price, fixed multiples and floors. A fixed-share market can have the same terminal tax effect across every seed.");
+    }
+    if field == "cap" {
+        checks.push("Separate concentration from performance. With fixed shares and zero lag an uncapped market control may never trade. Try a control that trades too.");
+    }
     let checks = checks.join(" ");
     let questions = match run_id {
         None => vec![
@@ -152,7 +167,7 @@ pub(super) fn checklist(plan: &Plan, run_id: Option<&str>) -> Value {
                 "integrity",
                 "Can another reader reproduce this run?",
                 &format!(
-                    "Check runs/{id}/manifest.json and plan.json. Report verify --run {id} and replay --run {id} outcomes or unresolved discrepancies."
+                    "Check runs/{id}/manifest.json and plan.json. Report verify --run {id} --regenerate and replay --run {id} outcomes or unresolved discrepancies."
                 ),
             ),
             prompt(

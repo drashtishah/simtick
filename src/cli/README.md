@@ -14,16 +14,20 @@ run_id=$(python3 -c 'import json; print(json.load(open("result.json"))["run_id"]
 simtick inspect --run "$run_id" --seed 7
 simtick inspect --run "$run_id" --seed 7 --month 7
 simtick logs --run "$run_id" --seed 7 --event rebalance --limit 5
-simtick verify --run "$run_id"
+simtick verify --run "$run_id" --regenerate
 simtick replay --run "$run_id"
 ```
 
 Use `--project DIR` consistently to replace the default `.simtick`. The returned `next_argv` contains argument arrays with the project path. Use `history` to locate earlier attempts and `status --run ID` to resume a particular one.
 
 - `validate` resolves defaults and compares the two strategies field by field. To test a different cap, copy the control and edit only the cap. Keeping a second change in costs produces `uncontrolled_comparison`. Dynamic checks such as positive scores run at each decision.
-- `inspect` reports phase results by seed. Add a month to recover the stocks, signals, previous holdings, return contributions, decisions and fees. Sum stock contributions and add the negative cost return to recover that month's net return. Earlier holdings earn the price move.
+- `inspect` reports phase results by seed. Add a month to recover the stocks, signals, previous holdings, return contributions, decisions and fees. Sum stock contributions and add the negative cost return to recover that month's net return. Earlier holdings earn the price move. Check for an arm’s `attribution_warning` when contributions and fees fail to reconcile at the precision of the net return.
 - `logs` retrieves the decision events. Filter by seed, month, severity or event. Pass `next_offset` as `--offset` to continue. A warning marks a valuation floor. Per-seed event files list the control history first, then the variant.
-- `verify` checks the expected list of files and hashes against the local manifest. `replay` then recomputes both portfolios, metrics, logs and review prompts using the saved markets. These checks require the matching engine version. Exact byte comparisons may fail across platforms. Keep the original folder intact.
+- `verify` checks the expected file list and hashes against the local manifest. Add `--regenerate` to rebuild each market from the plan and seed, including both sides when the scenario changes. Separately, `replay` recomputes portfolios, metrics, logs and review prompts on the saved markets. Byte comparisons can fail across builds or platforms. Keep the original folder intact.
+
+A 0.2.1 manifest includes a SHA-256 digest of the Rust sources, build script, bundled scenario, Cargo manifest and lockfile, plus the target platform and Git revision when available for a clean build. It omits compiler flags. `verify` also reads 0.2.0 archives. Use the original executable for exact historical replay. For a new fee comparison the engine checks the source digest and target and replays a reused baseline. Run the original plan in the new build first if the old source is unknown. Each trial receives a new ID.
+
+The schema describes the canonical JSON representation. Always run `validate` for additional constraints. Preserve unsigned integer seeds exactly. For clients that read numbers into binary64, choose seeds no larger than 9007199254740991 or use a lossless parser.
 
 ## Create a market or a rule
 
@@ -46,7 +50,7 @@ simtick review --run "$run_id" --blind
 simtick review --run "$run_id"
 ```
 
-Copy `answer_format` from the response and replace its example values with actual findings. Cite paths relative to the run directory. For example, an arithmetic check can cite `7/control.json`, `7/variant.json` and `7/pair.json`. Save the finding with `simtick answer --run "$run_id" finding.json`. Further answers append to the history. An answered question can still have conflicting findings. Blind mode hides earlier answers and treats all questions as open.
+Copy `answer_format` from the response and fill in the question ID, reviewer, finding and evidence. Cite paths relative to the run directory. For example, an arithmetic check can cite `7/control.json`, `7/variant.json` and `7/pair.json`. Save the finding with `simtick answer --run "$run_id" finding.json`. Further answers append to the history. An answered question can still have conflicting findings. Reading a finding verifies the files it cites. Blind mode hides earlier answers and treats all questions as open.
 
 ## What stays on disk
 

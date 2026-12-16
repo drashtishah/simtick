@@ -8,10 +8,12 @@ use std::collections::BTreeSet;
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Plan {
+    #[schemars(extend("const" = 1))]
     pub schema_version: u32,
     pub question: String,
     pub hypothesis: String,
     pub primary: Metric,
+    #[schemars(length(min = 1, max = 10000), extend("uniqueItems" = true))]
     pub seeds: Vec<u64>,
     pub scenario: Scenario,
     pub control: Strategy,

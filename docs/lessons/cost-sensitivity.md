@@ -42,3 +42,9 @@ This creates two stored experiments. Each reports a run ID and the distribution 
 To try a different fee, pass the first run ID as `--run ID` and set `--cost-bps 50`. That holds the first experiment fixed and writes one new run. This command also works with other saved rule comparisons where cost is constant within each pair. It retains the original primary measure. For example, a study of weight concentration may show no cost sensitivity because fees are deducted proportionally.
 
 The [independent Python check](../../verification/cost_sensitivity.py) verifies the Rust figures separately.
+
+## Change the control
+
+Why did every fee interaction in the original experiment have the same sign? With fixed shares, immediate market weights already equal drifted holdings. The uncapped control has essentially zero turnover. A nonnegative fee can only reduce the capped portfolio’s ending wealth relative to that control, up to rounding. This tells us little about a comparison where both strategies trade.
+
+Repeat the 64 histories with `signal_lag_months` set to 1 in both arms. Both now trade. The change in the cap effect was positive in 33 histories and negative in 31. The mean was +0.058 basis points with Monte Carlo standard error 0.048 basis points. These histories are exploratory. See the [paired calculation and commands](../reviews/2026-12-16/experiments.md).
