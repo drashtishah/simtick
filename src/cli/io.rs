@@ -107,3 +107,9 @@ pub(super) fn stamp() -> Result<String> {
         .map_err(|e| Error::new("clock", "system", e.to_string(), "Correct the local clock"))?;
     Ok(format!("{:020}-{}", t.as_nanos(), std::process::id()))
 }
+
+pub(super) fn line(value: &impl Serialize) -> Result<Vec<u8>> {
+    let mut bytes = encode(value)?;
+    bytes.push(b'\n');
+    Ok(bytes)
+}

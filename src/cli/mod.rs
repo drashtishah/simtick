@@ -40,7 +40,23 @@ enum Command {
         example: Example,
     },
     /// Print the versioned experiment JSON Schema.
-    Schema,
+    Schema {
+        /// Return the standalone economic scenario schema.
+        #[arg(long)]
+        scenario: bool,
+    },
+    /// Generate a market directly from a scenario file or stdin. Omit the file for the built-in scenario.
+    Generate {
+        scenario: Option<PathBuf>,
+        #[arg(long)]
+        seed: u64,
+        /// Print just one close, including the shocks, earnings and valuations.
+        #[arg(long, conflicts_with = "full")]
+        month: Option<u32>,
+        /// Output all frames in Market format. Without a selection, print a short summary.
+        #[arg(long)]
+        full: bool,
+    },
     /// Resolve defaults and check the controlled change without writing anything.
     Validate { plan: PathBuf },
     /// Run the plan from a JSON file or - for stdin.
@@ -117,13 +133,22 @@ fn add_commands(summary: &mut Value, project: &std::path::Path) {
 }
 
 impl Cli {
-    pub fn execute(self) -> Result<Value> {
+    pub fn execute(self) -> Result<Vec<u8>> {
         let p = &self.project;
         let locate = |id: &str| query::locate(p, id);
-        match self.command {
+        let value = match self.command {
             Command::Capabilities => Ok(guidance::capabilities()),
             Command::Example { example } => Ok(json!(examples::example(example)?)),
-            Command::Schema => Ok(json!(schemars::schema_for!(Plan))),
+            Command::Schema { scenario: false } => Ok(json!(schemars::schema_for!(Plan))),
+            Command::Schema { scenario: true } => {
+                Ok(json!(schemars::schema_for!(simtick::scenario::Scenario)))
+            }
+            Command::Generate {
+                scenario,
+                seed,
+                month,
+                full,
+            } => return examples::generate(scenario.as_deref(), seed, month, full),
             Command::Validate { plan } => {
                 let plan: Plan = io::input(&plan)?;
                 let d = plan.validate()?;
@@ -172,6 +197,7 @@ impl Cli {
                 "Use --plan PLAN or --run ID",
             )),
             Command::Answer { run, file } => review::answer(&locate(&run)?, &run, &file),
-        }
+        }?;
+        io::line(&value)
     }
 }

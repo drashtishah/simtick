@@ -26,7 +26,7 @@ fn main() -> ExitCode {
     match args.execute() {
         Ok(value) => {
             let mut out = io::stdout().lock();
-            match writeln!(&mut out, "{value}") {
+            match out.write_all(&value).and_then(|()| out.flush()) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) if e.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
                 Err(e) => {

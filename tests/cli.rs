@@ -179,3 +179,56 @@ fn delayed_decision_can_be_traced_to_its_source_frame() {
     assert_eq!(month["variant"]["lagged_signal"]["carbon_price"], 0.);
     assert_eq!(month["variant"]["carbon_price"], 50.);
 }
+
+#[test]
+fn standalone_market_matches_both_portfolios_input() {
+    let p = Project::new();
+    let plan = p.call(&["example", "cap"]);
+    let market = p.invoke(
+        &["generate", "-", "--seed", "7", "--full"],
+        plan["scenario"].clone(),
+        true,
+    );
+    let one = p.call(&["generate", "--seed", "7", "--month", "7"]);
+    assert_eq!(one["frame"], market["frames"][7]);
+    let brief = p.call(&["generate", "--seed", "7"]);
+    let result = p.start("cap");
+    let path =
+        p.0.path()
+            .join("runs")
+            .join(result["run_id"].as_str().unwrap());
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(path.join("manifest.json")).unwrap()).unwrap();
+    assert_eq!(manifest["sha256"]["7/market.json"], brief["market_sha256"]);
+    let raw = Command::new(env!("CARGO_BIN_EXE_simtick"))
+        .args(["generate", "--seed", "7", "--full"])
+        .output()
+        .unwrap();
+    assert!(raw.status.success());
+    assert_eq!(raw.stdout, fs::read(path.join("7/market.json")).unwrap());
+    let saved: Value =
+        serde_json::from_slice(&fs::read(path.join("7/market.json")).unwrap()).unwrap();
+    assert_eq!(saved, market);
+}
+
+#[test]
+fn standalone_market_explains_how_to_fix_a_plan_input() {
+    let p = Project::new();
+    let error = p.invoke(
+        &["generate", "-", "--seed", "7"],
+        p.call(&["example"]),
+        false,
+    );
+    assert!(
+        error["error"]["hint"]
+            .as_str()
+            .unwrap()
+            .contains("schema --scenario")
+    );
+    let error = p.invoke(
+        &["generate", "--seed", "7", "--month", "13"],
+        Value::Null,
+        false,
+    );
+    assert_eq!(error["error"]["code"], "unknown_month");
+}

@@ -84,3 +84,50 @@ pub(super) fn example(which: Example) -> Result<Plan> {
     }
     Ok(plan)
 }
+
+pub(super) fn generate(
+    file: Option<&std::path::Path>,
+    seed: u64,
+    month: Option<u32>,
+    full: bool,
+) -> Result<Vec<u8>> {
+    use super::io::{encode, hash, input, line};
+    use serde_json::json;
+    use simtick::{Error, generator::generate, scenario::Scenario};
+    let scenario: Scenario = if let Some(path) = file {
+        input(path).map_err(|mut e|{
+            if e.code=="invalid_json" {e.hint="Use simtick schema --scenario. Supply just the scenario object from the example plan, or omit the file to use the built-in carbon scenario.".into();}
+            e
+        })?
+    } else {
+        parse(include_bytes!("../../scenarios/carbon.json"))?
+    };
+    if let Some(m) = month
+        && m > scenario.months()
+    {
+        return Err(Error::new(
+            "unknown_month",
+            "month",
+            format!("Unknown month {m}"),
+            format!("Use 0 through {}", scenario.months()),
+        ));
+    }
+    let market = generate(&scenario, seed)?;
+    if full {
+        // Match the file representation used for pair evidence.
+        return encode(&market);
+    }
+    if let Some(m) = month {
+        let frame = &market.frames[m as usize];
+        return line(&json!({"seed":seed, "frame":frame}));
+    }
+    let floors = market
+        .frames
+        .iter()
+        .flat_map(|f| &f.stocks)
+        .filter(|s| s.floor_applied)
+        .count();
+    line(
+        &json!({"seed":seed,"market_sha256":hash(&encode(&market)?),"companies":scenario.companies.len(),"months":scenario.months(),"floor_observations":floors,"next":"Repeat with --month N or --full to inspect the history."}),
+    )
+}

@@ -12,12 +12,13 @@ pub(super) fn capabilities() -> Value {
         "scope": "Offline paired experiments on fictional monthly equity paths. Results depend on model inputs and do not forecast real returns.",
         "usage": "simtick [--project DIR] [--json] COMMAND. JSON by default. PLAN is a JSON file or - for stdin.",
         "commands": [
-            "capabilities", "example [cap|carbon|custom|lag]", "schema", "validate PLAN",
+            "capabilities", "example [cap|carbon|custom|lag]", "schema [--scenario]", "generate [SCENARIO] --seed S [--month M | --full]", "validate PLAN",
             "review --plan PLAN", "run PLAN", "status [--run ID]", "history",
             "review --run ID [--blind]", "inspect --run ID --seed S [--month M]",
             "logs --run ID [--seed S] [--month M] [--event E] [--severity L] [--limit N] [--offset N]",
             "verify --run ID", "replay --run ID", "answer --run ID FILE"
         ],
+        "generate": "Pass only the scenario object, or omit it for the built-in charged market (cap control and carbon variant). --full returns the exact market.json bytes. Redirect large outputs to a file.",
         "design": {
             "rule": "Copy control into comparison.variant and change exactly one top-level strategy field named by comparison.field. Both use one market per seed.",
             "scenario": "Hold strategy and shocks fixed. Replace carbon_price or monthly_growth with comparison.values in phase order, one per phase.",
