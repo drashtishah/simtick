@@ -153,6 +153,8 @@ mod tests {
         let mut search: Search = serde_json::from_value(demo().unwrap()).unwrap();
         assert_eq!(search.winner(&[1.5 * TIE, 0.75 * TIE, 0.0]).unwrap(), 1);
         search.prefer = Prefer::Higher;
+        assert_eq!(search.winner(&[0.0, TIE]).unwrap(), 0);
+        assert_eq!(search.winner(&[0.0, TIE.next_up()]).unwrap(), 1);
         assert_eq!(search.winner(&[0.0, 0.75 * TIE, 1.5 * TIE]).unwrap(), 1);
         search.plan.primary = Metric::NetReturn;
         // At this scale the spacing exceeds the tie tolerance. The leader
