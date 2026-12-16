@@ -241,9 +241,11 @@ impl Cli {
                 add_commands(&mut out, p);
                 Ok(out)
             }
-            Command::CostSensitivity { run, cost_bps } => {
-                sensitivity::sensitivity(p, run.map(RunId::try_from).transpose()?, cost_bps)
-            }
+            Command::CostSensitivity { run, cost_bps } => sensitivity::sensitivity(
+                p,
+                run.map(RunId::try_from).transpose()?,
+                simtick::units::BasisPoints::new(cost_bps),
+            ),
             Command::Reproduce { run_id, from } => {
                 lineage::reproduce(p, from.as_deref().unwrap_or(p), &RunId::try_from(run_id)?)
             }

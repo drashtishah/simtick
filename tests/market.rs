@@ -196,7 +196,7 @@ fn break_even_cannot_create_a_positive_holding() {
         assert!((forge.earnings - profit).abs() < 1e-8);
         let result = run(&market, &rule);
         if profit > 0. {
-            assert_eq!(result.unwrap().records[1].weights["forge"], 0.5);
+            assert_eq!(result.unwrap().records[1].weights["forge"].value(), 0.5);
         } else {
             assert!(result.unwrap_err().message.contains("Only 1 eligible"));
         }

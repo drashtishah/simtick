@@ -9,6 +9,7 @@ use simtick::{
     analysis::{Metric, TIE, unresolved_return},
     backtest::Strategy,
     experiment::{Comparison, Plan},
+    units::ReturnFraction,
 };
 use std::collections::HashSet;
 
@@ -36,7 +37,7 @@ pub(in crate::cli) fn demo() -> Result<Value> {
     plan.question = "After selecting a cap, how does its mean HHI compare with uncapped weights on fresh paths?".into();
     plan.hypothesis = "Tighter caps reduce mean holding-period HHI.".into();
     let additional_variant = Strategy {
-        cap: Some(0.3),
+        cap: Some(simtick::units::PortfolioWeight::new(0.3)),
         ..plan.control.clone()
     };
     Ok(json!(Search {
@@ -132,7 +133,10 @@ impl Search {
                         && unresolved_return(
                             best_score - score(variant_mean),
                             self.plan.scenario.months(),
-                            &[best_score, variant_mean],
+                            &[
+                                ReturnFraction::new(best_score),
+                                ReturnFraction::new(variant_mean),
+                            ],
                         )
                 })
         {

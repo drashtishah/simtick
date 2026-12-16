@@ -30,7 +30,7 @@ pub(super) fn example(which: Example) -> Result<Plan> {
         comparison: Comparison::Rule {
             field: StrategyField::Cap,
             variant: Strategy {
-                cap: Some(0.4),
+                cap: Some(simtick::units::PortfolioWeight::new(0.4)),
                 ..control.clone()
             },
         },

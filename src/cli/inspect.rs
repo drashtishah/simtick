@@ -9,6 +9,7 @@ use simtick::{
     backtest::{Backtest, Record},
     experiment::{Comparison, Plan},
     generator::{Frame, Market},
+    units::{Nav, PortfolioWeight, ReturnFraction},
 };
 use std::{collections::BTreeMap, path::Path};
 
@@ -42,7 +43,7 @@ pub(super) fn inspect(dir: &Path, seed: u64, month: Option<u32>) -> Result<Value
     let variant = close(variant_market, &variant_backtest, month)?;
     Ok(json!({
         "seed": seed, "month": month, "control": control, "variant": variant,
-        "net_return_delta": variant.net_return - control.net_return
+        "net_return_delta": variant.net_return.value() - control.net_return.value()
     }))
 }
 
@@ -53,11 +54,11 @@ struct Close<'a> {
     record: &'a Record,
     #[serde(skip_serializing_if = "Option::is_none")]
     lagged_signal: Option<&'a Frame>,
-    opening_nav: f64,
+    opening_nav: Nav,
     contributions: BTreeMap<&'a str, Contribution>,
-    gross_return: f64,
-    cost_return: f64,
-    net_return: f64,
+    gross_return: ReturnFraction,
+    cost_return: ReturnFraction,
+    net_return: ReturnFraction,
     #[serde(skip_serializing_if = "Option::is_none")]
     attribution_warning: Option<String>,
 }
@@ -65,9 +66,9 @@ struct Close<'a> {
 #[derive(Serialize)]
 struct Contribution {
     opening_price: f64,
-    opening_weight: f64,
-    price_return: Option<f64>,
-    contribution: f64,
+    opening_weight: PortfolioWeight,
+    price_return: Option<ReturnFraction>,
+    contribution: ReturnFraction,
 }
 
 fn close<'a>(market: &'a Market, backtest: &'a Backtest, month: u32) -> Result<Close<'a>> {
@@ -82,7 +83,11 @@ fn close<'a>(market: &'a Market, backtest: &'a Backtest, month: u32) -> Result<C
     let at = |m: u32| {
         let frame = market.frames.get(m as usize).ok_or_else(invalid)?;
         let record = backtest.records.get(m as usize).ok_or_else(invalid)?;
-        if frame.month != m || record.month != m || frame.stocks.is_empty() || record.nav <= 0.0 {
+        if frame.month != m
+            || record.month != m
+            || frame.stocks.is_empty()
+            || record.nav.value() <= 0.0
+        {
             return Err(invalid());
         }
         Ok((frame, record))
@@ -97,7 +102,7 @@ fn close<'a>(market: &'a Market, backtest: &'a Backtest, month: u32) -> Result<C
     }
     let (frame, record) = at(month)?;
     let mut contributions = BTreeMap::new();
-    let mut opening_nav = 1.0;
+    let mut opening_nav = Nav::new(1.0);
     // No price interval precedes the free endowment at month zero.
     if let Some(previous_month) = month.checked_sub(1) {
         let (previous_frame, previous_record) = at(previous_month)?;
@@ -111,7 +116,7 @@ fn close<'a>(market: &'a Market, backtest: &'a Backtest, month: u32) -> Result<C
             if previous_stock.id != stock.id
                 || previous_stock.price <= 0.0
                 || stock.price <= 0.0
-                || (!price_return.is_finite() && opening_weight != 0.)
+                || (!price_return.is_finite() && opening_weight.value() != 0.)
             {
                 return Err(invalid());
             }
@@ -120,32 +125,38 @@ fn close<'a>(market: &'a Market, backtest: &'a Backtest, month: u32) -> Result<C
                 Contribution {
                     opening_price: previous_stock.price,
                     opening_weight,
-                    price_return: price_return.is_finite().then_some(price_return),
-                    contribution: if opening_weight == 0. {
+                    price_return: price_return
+                        .is_finite()
+                        .then_some(ReturnFraction::new(price_return)),
+                    contribution: ReturnFraction::new(if opening_weight.value() == 0. {
                         0.
                     } else {
-                        opening_weight * price_return
-                    },
+                        opening_weight.value() * price_return
+                    }),
                 },
             );
         }
     }
-    let gross_return = record.pre_nav / opening_nav - 1.0;
-    let cost_return = -record.cost / opening_nav;
-    let net_return = record.nav / opening_nav - 1.0;
+    let gross_return = record.pre_nav.return_since(opening_nav);
+    let cost_return = ReturnFraction::new(-record.cost.value() / opening_nav.value());
+    let net_return = record.nav.return_since(opening_nav);
     if ![gross_return, cost_return, net_return]
         .iter()
-        .all(|r| r.is_finite())
+        .all(|r| r.value().is_finite())
     {
         return Err(invalid());
     }
     // Test the reported terms in stock-ID order. Scale to the net result:
     // large offsetting gains and fees can erase a material part of it.
-    let attributed = contributions.values().map(|c| c.contribution).sum::<f64>() + cost_return;
-    let tolerance = 1e-12 * net_return.abs().max(1.0);
-    let attribution_warning = (!attributed.is_finite() || (attributed - net_return).abs() > tolerance)
+    let attributed = contributions
+        .values()
+        .map(|c| c.contribution.value())
+        .sum::<f64>()
+        + cost_return.value();
+    let tolerance = 1e-12 * net_return.value().abs().max(1.0);
+    let attribution_warning = (!attributed.is_finite() || (attributed - net_return.value()).abs() > tolerance)
         .then(|| format!(
-            "Stock contributions plus cost_return total {attributed}, but NAV implies {net_return}. Check for lost precision before interpreting the contributions."
+            "Stock contributions plus cost_return total {attributed}, but NAV implies {}. Check for lost precision before interpreting the contributions.", net_return.value()
         ));
     let lagged_signal = match record.signal_month {
         Some(signal_month) if signal_month > month => return Err(invalid()),
@@ -233,20 +244,22 @@ mod tests {
             &Strategy {
                 weighting: Weighting::Equal,
                 rebalance_months: 2,
-                cost_bps: 100.,
+                cost_bps: simtick::units::BasisPoints::new(100.),
                 ..Default::default()
             },
         )
         .unwrap();
         assert!(close(&market, &path, 0).unwrap().contributions.is_empty());
         let last = close(&market, &path, 2).unwrap();
-        assert_eq!(last.opening_nav, 1.5);
-        assert_eq!(last.contributions["A"].opening_weight, 2. / 3.);
+        assert_eq!(last.opening_nav.value(), 1.5);
+        assert_eq!(last.contributions["A"].opening_weight.value(), 2. / 3.);
         assert!(
-            (last.contributions["A"].contribution + last.cost_return - last.net_return).abs()
+            (last.contributions["A"].contribution.value() + last.cost_return.value()
+                - last.net_return.value())
+            .abs()
                 < 1e-12
         );
-        assert!((last.net_return - 0.33).abs() < 1e-12);
+        assert!((last.net_return.value() - 0.33).abs() < 1e-12);
         assert!(close(&market, &path, 3).is_err());
         let log = events(
             &"00000000000000000001-1".to_owned().try_into().unwrap(),
@@ -298,9 +311,9 @@ mod tests {
         )
         .unwrap();
         let c = close(&market, &path, 1).unwrap();
-        assert_eq!(c.record.nav, 1.);
-        assert_eq!(c.record.pre_weights["B"], 0.);
-        assert_eq!(c.contributions["B"].contribution, 0.);
+        assert_eq!(c.record.nav.value(), 1.);
+        assert_eq!(c.record.pre_weights["B"].value(), 0.);
+        assert_eq!(c.contributions["B"].contribution.value(), 0.);
         assert_eq!(c.contributions["B"].price_return, None);
         assert_eq!(
             json!(c)["contributions"]["B"].get("price_return"),

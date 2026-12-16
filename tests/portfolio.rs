@@ -3,6 +3,7 @@ use serde_json::json;
 use simtick::{
     backtest::{Strategy, Weighting, run},
     generator::{Frame, Market, Stock},
+    units::{BasisPoints, PortfolioWeight},
 };
 
 fn history(prices: &[&[f64]]) -> Market {
@@ -38,30 +39,30 @@ fn drift_then_rebalance_at_the_last_close() {
     let strategy = Strategy {
         weighting: Weighting::Equal,
         rebalance_months: 2,
-        cost_bps: 100.,
-        cap: Some(0.6),
+        cost_bps: BasisPoints::new(100.),
+        cap: Some(PortfolioWeight::new(0.6)),
         ..Strategy::default()
     };
     let rows = run(&market, &strategy).unwrap().records;
     assert_eq!(rows.len(), 3);
     assert!(rows[0].trades.is_empty());
-    close(rows[0].cost, 0.);
-    close(rows[0].nav, 1.);
+    close(rows[0].cost.value(), 0.);
+    close(rows[0].nav.value(), 1.);
     assert!(!rows[1].rebalanced);
     assert!(rows[1].targets.is_empty());
-    close(rows[1].nav, 1.5);
-    close(rows[1].weights["S0"], 2. / 3.);
-    close(rows[1].turnover, 0.);
+    close(rows[1].nav.value(), 1.5);
+    close(rows[1].weights["S0"].value(), 2. / 3.);
+    close(rows[1].turnover.value(), 0.);
     let last = &rows[2];
     assert!(last.rebalanced);
-    close(last.pre_nav, 2.);
-    close(last.pre_weights["S0"], 0.75);
+    close(last.pre_nav.value(), 2.);
+    close(last.pre_weights["S0"].value(), 0.75);
     close(last.trades["S0"], -0.25);
     close(last.trades["S1"], 0.25);
-    close(last.turnover, 0.25);
-    close(last.cost, 0.005);
-    close(last.nav, 1.995);
-    close(last.weights["S0"], 0.5);
+    close(last.turnover.value(), 0.25);
+    close(last.cost.value(), 0.005);
+    close(last.nav.value(), 1.995);
+    close(last.weights["S0"].value(), 0.5);
 }
 
 #[test]
@@ -70,34 +71,52 @@ fn falling_prices_charge_the_fee_on_current_wealth() {
     let strategy = Strategy {
         weighting: Weighting::Equal,
         rebalance_months: 2,
-        cost_bps: 25.,
+        cost_bps: BasisPoints::new(25.),
         ..Strategy::default()
     };
     let rows = run(&market, &strategy).unwrap().records;
-    close(rows[1].nav, 0.75);
-    close(rows[1].weights["S0"], 1. / 3.);
+    close(rows[1].nav.value(), 0.75);
+    close(rows[1].weights["S0"].value(), 1. / 3.);
     let last = &rows[2];
     // Holdings of 0.125 and 0.5 imply 20% in S0 before the final trade.
-    close(last.pre_nav, 0.625);
-    close(last.pre_weights["S0"], 0.2);
+    close(last.pre_nav.value(), 0.625);
+    close(last.pre_weights["S0"].value(), 0.2);
     close(last.trades["S0"], 0.3);
-    close(last.turnover, 0.3);
-    close(last.cost, 0.00046875);
-    close(last.nav, 0.62453125);
-    close(last.nav / rows[1].nav - 1., -803. / 4800.);
+    close(last.turnover.value(), 0.3);
+    close(last.cost.value(), 0.00046875);
+    close(last.nav.value(), 0.62453125);
+    close(last.nav.value() / rows[1].nav.value() - 1., -803. / 4800.);
+}
+
+#[test]
+fn reversing_market_rows_keeps_the_same_account_at_a_rounding_boundary() {
+    // At this scale, summing holdings in input order can move NAV by one bit.
+    let half_step = f64::EPSILON / 2.;
+    let tiny = half_step * half_step;
+    let mut market = history(&[&[1.; 4], &[4., 4. * half_step, 4. * tiny, 4. * tiny]]);
+    let strategy = Strategy {
+        weighting: Weighting::Equal,
+        rebalance_months: 2,
+        ..Default::default()
+    };
+    let original = run(&market, &strategy).unwrap();
+    for frame in &mut market.frames {
+        frame.stocks.reverse();
+    }
+    assert_eq!(run(&market, &strategy).unwrap(), original);
 }
 
 #[test]
 fn cap_can_force_a_second_cap() {
     let strategy = Strategy {
-        cap: Some(0.4),
+        cap: Some(PortfolioWeight::new(0.4)),
         ..Default::default()
     };
     let result = run(&history(&[&[80., 16., 3., 1.]]), &strategy).unwrap();
     let row = &result.records[0];
     assert_eq!(row.reasons["S1"], "capped");
     for (weight, expected) in row.weights.values().zip([0.4, 0.4, 0.15, 0.05]) {
-        close(*weight, expected);
+        close(weight.value(), expected);
     }
 }
 
@@ -115,11 +134,11 @@ fn custom_scores_exclude_losses_and_break_ties_by_id() {
         row.stocks.reverse();
     }
     let rows = run(&market, &strategy).unwrap().records;
-    close(rows[0].weights["S0"], 1.);
+    close(rows[0].weights["S0"].value(), 1.);
     assert_eq!(rows[0].reasons["S1"], "outside_top_k");
     assert_eq!(rows[0].reasons["S2"], "nonpositive");
-    close(rows[1].turnover, 1.);
-    close(rows[1].nav, 0.999);
+    close(rows[1].turnover.value(), 1.);
+    close(rows[1].nav.value(), 0.999);
     market.frames.pop();
     assert_eq!(run(&market, &strategy).unwrap().records[0], rows[0]);
 }
@@ -154,11 +173,11 @@ proptest! {
     #[test]
     fn capped_weights_fully_invest(prices in prop::collection::vec(0.01f64..1000., 2..40), extra in 0.0f64..1.) {
         let cap = (1.0 / prices.len() as f64 + extra).min(1.0);
-        let strategy = Strategy {cap:Some(cap), ..Default::default()};
+        let strategy = Strategy {cap:Some(PortfolioWeight::new(cap)), ..Default::default()};
         let records = run(&history(&[&prices]), &strategy).unwrap().records;
         let weights = &records[0].weights;
-        prop_assert!(weights.values().all(|w| *w>=0. && *w<=cap));
-        prop_assert!((weights.values().sum::<f64>() - 1.0).abs() < 1e-12);
+        prop_assert!(weights.values().all(|w| w.value()>=0. && w.value()<=cap));
+        prop_assert!((weights.values().map(|w| w.value()).sum::<f64>() - 1.0).abs() < 1e-12);
     }
 
     #[test]
@@ -168,8 +187,8 @@ proptest! {
             frame.stocks[0].shares=2.;
         }
         let records = run(&market,&Strategy::default()).unwrap().records;
-        prop_assert!(records[1].turnover<1e-12);
-        prop_assert!((records[1].nav*(2.*a+b)/(2.*c+b)-1.).abs()<1e-12);
+        prop_assert!(records[1].turnover.value()<1e-12);
+        prop_assert!((records[1].nav.value()*(2.*a+b)/(2.*c+b)-1.).abs()<1e-12);
     }
 }
 
@@ -197,13 +216,13 @@ fn a_signal_cannot_earn_an_earlier_return() {
         serde_json::from_value(json!({"weighting":{"score":"earnings"},"top_k":1,"cost_bps":0}))
             .unwrap();
     let now = run(&market, &s).unwrap();
-    close(now.records[1].nav, 1.);
-    close(now.records[2].nav, 1.1);
+    close(now.records[1].nav.value(), 1.);
+    close(now.records[2].nav.value(), 1.1);
     s.signal_lag_months = 1;
     let late = run(&market, &s).unwrap();
-    close(late.records[2].nav, 1.);
+    close(late.records[2].nav.value(), 1.);
     assert_eq!(late.records[2].signal_month, Some(1));
-    close(late.records[2].weights["S0"], 1.);
+    close(late.records[2].weights["S0"].value(), 1.);
     market.frames[2].stocks[0].price = 22.;
     market.frames[2].stocks[0].earnings = -2.;
     assert_eq!(late, run(&market, &s).unwrap());
@@ -220,8 +239,8 @@ fn a_market_portfolio_preserves_units_across_the_full_history() {
     let result = run(&market, &Strategy::default()).unwrap();
     let total = |f: &Frame| f.stocks.iter().map(|s| s.price * s.shares).sum::<f64>();
     for (record, frame) in result.records.iter().zip(&market.frames) {
-        close(record.nav, total(frame) / total(&market.frames[0]));
-        close(record.turnover, 0.);
+        close(record.nav.value(), total(frame) / total(&market.frames[0]));
+        close(record.turnover.value(), 0.);
     }
 }
 
@@ -237,9 +256,9 @@ fn identical_earnings_yields_do_not_trigger_switches() {
     for _ in 0..2 {
         let market = simtick::generator::generate(&s, 7).unwrap();
         for row in run(&market, &rule).unwrap().records {
-            assert_eq!(row.weights["forge"], 1.);
-            assert_eq!(row.turnover, 0.);
-            assert_eq!(row.cost, 0.);
+            assert_eq!(row.weights["forge"].value(), 1.);
+            assert_eq!(row.turnover.value(), 0.);
+            assert_eq!(row.cost.value(), 0.);
         }
         s.companies.reverse();
     }
@@ -256,7 +275,7 @@ fn ranking_groups_have_a_fixed_anchor_and_keep_original_scores() {
     for scale in [1e-150, 1., 1e150] {
         let prices = [scale, (1. + 6. * eps) * scale, (1. + 12. * eps) * scale];
         let book = run(&history(&[&prices]), &rule).unwrap();
-        assert_eq!(book.records[0].weights["S1"], 1.);
+        assert_eq!(book.records[0].weights["S1"].value(), 1.);
         assert_eq!(book.records[0].scores["S2"], prices[2]);
     }
 }
@@ -269,7 +288,7 @@ fn tiny_but_normal_scores_survive_and_underflow_is_an_error() {
     ] {
         let rule: Strategy = serde_json::from_value(json!({"weighting":{"score":op}})).unwrap();
         let row = &run(&history(&[&[2., 1.]]), &rule).unwrap().records[0];
-        close(row.weights["S0"], 2. / 3.);
+        close(row.weights["S0"].value(), 2. / 3.);
         for tiny in [1e-10, 1e-25] {
             assert!(run(&history(&[&[tiny, 1.]]), &rule).is_err());
         }
@@ -282,7 +301,7 @@ fn decline_then_recovery_cannot_amplify_a_subnormal_holding() {
     let rule = Strategy {
         weighting: Weighting::Equal,
         rebalance_months: 4,
-        cost_bps: 0.,
+        cost_bps: BasisPoints::new(0.),
         ..Default::default()
     };
     assert_eq!(run(&m, &rule).unwrap_err().code, "invalid_market");
@@ -301,10 +320,10 @@ fn identical_assets_do_not_create_a_winner() {
     let m = history(&rows.iter().map(Vec::as_slice).collect::<Vec<_>>());
     let mut rule = Strategy {
         weighting: Weighting::Equal,
-        cost_bps: 0.,
+        cost_bps: BasisPoints::new(0.),
         ..Default::default()
     };
-    let end = |s: &Strategy| run(&m, s).unwrap().records[120].nav;
+    let end = |s: &Strategy| run(&m, s).unwrap().records[120].nav.value();
     let all = end(&rule);
     rule.top_k = Some(1);
     close(all, end(&rule));
@@ -321,7 +340,7 @@ fn full_switch_respects_the_turnover_bound() {
     }
     let rule = Strategy {
         top_k: Some(9),
-        cost_bps: 10_000.0_f64.next_down(),
+        cost_bps: BasisPoints::new(10_000.0_f64.next_down()),
         ..Default::default()
     };
     for f in &mut m.frames {
@@ -330,8 +349,8 @@ fn full_switch_respects_the_turnover_bound() {
         }
     }
     let result = run(&m, &rule).unwrap();
-    assert_eq!(result.records[1].turnover, 1.);
-    assert!(result.records[1].nav > 0.);
+    assert_eq!(result.records[1].turnover.value(), 1.);
+    assert!(result.records[1].nav.value() > 0.);
 }
 
 #[test]
@@ -339,20 +358,20 @@ fn cutoff_ties_restore_raw_order_for_redistribution() {
     let prices = [1., 1. + 4. * f64::EPSILON, 1. + 7. * f64::EPSILON];
     let rule = Strategy {
         top_k: Some(2),
-        cap: Some(0.5),
+        cap: Some(PortfolioWeight::new(0.5)),
         ..Default::default()
     };
     let row = &run(&history(&[&prices]), &rule).unwrap().records[0];
     assert_eq!(row.reasons["S2"], "outside_top_k");
     assert_eq!(row.reasons["S1"], "capped");
     assert_eq!(row.reasons["S0"], "proportional");
-    assert_eq!(row.weights["S0"], 0.5);
-    assert_eq!(row.weights["S1"], 0.5);
+    assert_eq!(row.weights["S0"].value(), 0.5);
+    assert_eq!(row.weights["S1"].value(), 0.5);
 }
 
 #[test]
 fn a_large_uniform_portfolio_stays_fully_invested() {
     let market = history(&[&vec![0.7; 10_000]]);
     let book = run(&market, &Strategy::default()).unwrap();
-    assert!((book.records[0].weights["S0"] * 10_000. - 1.).abs() <= f64::EPSILON);
+    assert!((book.records[0].weights["S0"].value() * 10_000. - 1.).abs() <= f64::EPSILON);
 }

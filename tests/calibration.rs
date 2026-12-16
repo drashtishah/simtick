@@ -6,6 +6,7 @@ use simtick::{
     backtest::{Strategy, run},
     generator::{Market, generate},
     scenario::{Company, Noise, Phase, Scenario},
+    units::{BasisPoints, PortfolioWeight},
 };
 
 const BATCHES: usize = 512;
@@ -105,11 +106,11 @@ fn trial(case: Volatility, index: u64) -> Trial {
     let market = history(case, index);
     let control = Strategy {
         rebalance_months: 13,
-        cost_bps: 0.0,
+        cost_bps: BasisPoints::new(0.0),
         ..Strategy::default()
     };
     let variant = Strategy {
-        cap: Some(0.5),
+        cap: Some(PortfolioWeight::new(0.5)),
         ..control.clone()
     };
     let mut calendar = quarter();
@@ -133,8 +134,8 @@ fn trial(case: Volatility, index: u64) -> Trial {
         .sum::<f64>()
         / 4.0;
     Trial {
-        control: pair.control.net_return,
-        variant: pair.variant.net_return,
+        control: pair.control.net_return.value(),
+        variant: pair.variant.net_return.value(),
         delta: pair.primary_delta,
         squared_product,
     }

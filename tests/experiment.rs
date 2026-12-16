@@ -4,6 +4,7 @@ use simtick::{
     backtest::{Strategy, run},
     experiment::{Comparison, PhaseField, Plan, StrategyField},
     generator::generate,
+    units::{BasisPoints, Nav, PortfolioWeight},
 };
 
 fn plan() -> Plan {
@@ -18,7 +19,7 @@ fn plan() -> Plan {
         comparison: Comparison::Rule {
             field: StrategyField::Cap,
             variant: Strategy {
-                cap: Some(0.4),
+                cap: Some(PortfolioWeight::new(0.4)),
                 ..Default::default()
             },
         },
@@ -28,6 +29,9 @@ fn plan() -> Plan {
 #[test]
 fn rule_schema_covers_every_resolved_setting() {
     let schema = json!(schemars::schema_for!(Plan));
+    let strategy = &schema["$defs"]["Strategy"]["properties"];
+    assert_eq!(strategy["cap"]["type"], json!(["number", "null"]));
+    assert_eq!(strategy["cost_bps"]["type"], "number");
     let names = schema["$defs"]["StrategyField"]["enum"].as_array().unwrap();
     let defaults = json!(Strategy::default());
     let settings = defaults.as_object().unwrap();
@@ -77,8 +81,8 @@ fn only_one_declared_rule_can_differ() {
     for altered in [
         Strategy::default(),
         Strategy {
-            cap: Some(0.4),
-            cost_bps: 5.,
+            cap: Some(PortfolioWeight::new(0.4)),
+            cost_bps: BasisPoints::new(5.),
             ..Default::default()
         },
         Strategy {
@@ -141,8 +145,8 @@ fn static_prices_and_phase_boundaries() {
     assert_eq!(pair.phases[1].start, 6);
     assert_eq!(pair.phases[1].end, 8);
     for phase in pair.phases {
-        assert!(phase.control.net_return.abs() < 1e-12);
-        assert!(phase.variant.turnover < 1e-12);
+        assert!(phase.control.net_return.value().abs() < 1e-12);
+        assert!(phase.variant.turnover.value() < 1e-12);
     }
 }
 
@@ -150,7 +154,7 @@ fn static_prices_and_phase_boundaries() {
 fn paired_growth_reconciles_phases_during_a_continuing_fall() {
     let mut p = plan();
     p.primary = Metric::NetReturn;
-    p.control.cost_bps = 25.;
+    p.control.cost_bps = BasisPoints::new(25.);
     p.control.signal_lag_months = 1;
     p.control.rebalance_months = 2;
     // Extend the selloff into the final phase, with a milder fall in the variant.
@@ -193,11 +197,21 @@ fn paired_growth_reconciles_phases_during_a_continuing_fall() {
         assert_eq!(path.records[9].signal_month, None);
         assert!(path.records[7].nav > path.records[8].nav);
         assert!(path.records[8].nav > path.records[9].nav);
-        assert!(overall.fees > 0. && overall.turnover > 0.);
-        let compounded = phases.iter().map(|m| 1. + m.net_return).product::<f64>();
-        assert!((compounded - 1. - overall.net_return).abs() < 1e-12);
-        assert!((phases.iter().map(|m| m.fees).sum::<f64>() - overall.fees).abs() < 1e-12);
-        assert!((phases.iter().map(|m| m.turnover).sum::<f64>() - overall.turnover).abs() < 1e-12);
+        assert!(overall.fees.value() > 0. && overall.turnover.value() > 0.);
+        let compounded = phases
+            .iter()
+            .map(|m| 1. + m.net_return.value())
+            .product::<f64>();
+        assert!((compounded - 1. - overall.net_return.value()).abs() < 1e-12);
+        assert!(
+            (phases.iter().map(|m| m.fees.value()).sum::<f64>() - overall.fees.value()).abs()
+                < 1e-12
+        );
+        assert!(
+            (phases.iter().map(|m| m.turnover.value()).sum::<f64>() - overall.turnover.value())
+                .abs()
+                < 1e-12
+        );
 
         // Enumerate every earlier close and later trough within each interval.
         assert_eq!(phases.len(), 3);
@@ -208,14 +222,14 @@ fn paired_growth_reconciles_phases_during_a_continuing_fall() {
         {
             let rows = &path.records[range];
             // The opening close already includes any fee charged by the previous phase.
-            let fees: f64 = rows[1..].iter().map(|r| r.cost).sum();
-            let turnover: f64 = rows[1..].iter().map(|r| r.turnover).sum();
-            assert!((m.fees - fees).abs() < 1e-12);
-            assert!((m.turnover - turnover).abs() < 1e-12);
+            let fees: f64 = rows[1..].iter().map(|r| r.cost.value()).sum();
+            let turnover: f64 = rows[1..].iter().map(|r| r.turnover.value()).sum();
+            assert!((m.fees.value() - fees).abs() < 1e-12);
+            assert!((m.turnover.value() - turnover).abs() < 1e-12);
             let mut worst = 0.0_f64;
             for (i, high) in rows.iter().enumerate() {
                 for low in &rows[i + 1..] {
-                    worst = worst.max((high.nav - low.nav) / high.nav);
+                    worst = worst.max((high.nav.value() - low.nav.value()) / high.nav.value());
                 }
             }
             assert!((m.max_drawdown - worst).abs() < 1e-12);
@@ -235,9 +249,9 @@ fn one_period_reversal_and_drawdown() {
         market.frames[1].stocks = first.clone();
         market.frames[1].stocks[0].price *= 1.0 + r;
         let mut control = p.control.clone();
-        control.cost_bps = 0.;
+        control.cost_bps = BasisPoints::new(0.);
         let mut variant = control.clone();
-        variant.cap = Some(0.4);
+        variant.cap = Some(PortfolioWeight::new(0.4));
         let a = run(&market, &control).unwrap();
         let b = run(&market, &variant).unwrap();
         let pair = compare(42, &p.scenario, Metric::NetReturn, &a, &b).unwrap();
@@ -259,7 +273,7 @@ fn reject_misaligned_records_and_locate_bad_treatments() {
     b.records[1].month = 2;
     assert!(compare(4, &p.scenario, p.primary, &a, &b).is_err());
     b.records[1].month = 1;
-    b.records[1].nav = f64::NAN;
+    b.records[1].nav = Nav::new(f64::NAN);
     assert!(compare(4, &p.scenario, p.primary, &a, &b).is_err());
     p.comparison = Comparison::Scenario {
         field: PhaseField::CarbonPrice,
@@ -332,7 +346,7 @@ fn a_phase_cannot_report_total_loss_with_a_positive_close() {
         phase.months = 60;
     }
     let history = run(&generate(&s, 7).unwrap(), &Strategy::default()).unwrap();
-    assert_eq!(history.records[120].nav, 1.);
+    assert_eq!(history.records[120].nav.value(), 1.);
     assert_eq!(
         compare(7, &s, Metric::MeanHhi, &history, &history)
             .unwrap_err()

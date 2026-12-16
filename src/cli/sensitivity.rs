@@ -12,10 +12,11 @@ use simtick::{
     Error, Result,
     analysis::{Metric, Pair, summarize, unresolved_return},
     experiment::{Comparison, Plan, StrategyField},
+    units::BasisPoints,
 };
 use std::path::Path;
 
-fn at_cost(mut plan: Plan, cost_bps: f64) -> Result<Plan> {
+fn at_cost(mut plan: Plan, cost_bps: BasisPoints) -> Result<Plan> {
     let Comparison::Rule { field, variant } = &mut plan.comparison else {
         return Err(Error::new(
             "requires_rule",
@@ -45,10 +46,14 @@ fn demo() -> Result<Plan> {
     plan.question =
         "How do trading costs affect the net return difference made by a 40% cap?".into();
     plan.hypothesis = "The cap's effect on net return decreases at higher costs.".into();
-    at_cost(plan, 0.)
+    at_cost(plan, BasisPoints::new(0.0))
 }
 
-pub(super) fn sensitivity(project: &Path, run_id: Option<RunId>, cost_bps: f64) -> Result<Value> {
+pub(super) fn sensitivity(
+    project: &Path,
+    run_id: Option<RunId>,
+    cost_bps: BasisPoints,
+) -> Result<Value> {
     let reuse_baseline = run_id.is_some();
     let baseline_id = match run_id {
         Some(baseline_id) => baseline_id,

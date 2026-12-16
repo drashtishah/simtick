@@ -4,6 +4,7 @@ use simtick::{
     backtest::{Expr, Strategy, Weighting, run},
     generator::{Frame, Market, Stock},
     scenario::Scenario,
+    units::BasisPoints,
 };
 use std::{fs, process::Command};
 
@@ -33,7 +34,7 @@ fn each_primary_reports_its_own_variant_minus_control() {
     calendar.phases[0].months = 1;
     let market = market();
     let baseline = Strategy {
-        cost_bps: 100.,
+        cost_bps: BasisPoints::new(100.),
         ..Default::default()
     };
     let control = run(&market, &baseline).unwrap();
@@ -87,7 +88,7 @@ fn score_operators_and_eligibility() {
             "{:?}",
             rule.weighting
         );
-        assert_eq!(row.weights["B"] > 0., b > 0.);
+        assert_eq!(row.weights["B"].value() > 0., b > 0.);
     }
 }
 

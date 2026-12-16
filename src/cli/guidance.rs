@@ -247,7 +247,7 @@ mod tests {
             comparison: Comparison::Rule {
                 field: StrategyField::Cap,
                 variant: Strategy {
-                    cap: Some(0.5),
+                    cap: Some(simtick::units::PortfolioWeight::new(0.5)),
                     ..Default::default()
                 },
             },

@@ -1,5 +1,10 @@
 //! Rules only receive the current stock. There is no clock, file access or future frame.
-use crate::{Error, Result, generator::Stock, numeric::Sum};
+use crate::{
+    Error, Result,
+    generator::Stock,
+    numeric::Sum,
+    units::{BasisPoints, PortfolioWeight},
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -10,12 +15,12 @@ pub struct Strategy {
     pub weighting: Weighting,
     pub top_k: Option<usize>,
     /// Fraction of total portfolio value at a decision, never a percentage.
-    pub cap: Option<f64>,
+    pub cap: Option<PortfolioWeight>,
     pub rebalance_months: u32,
     /// Number of months from the signal close to the scheduled fill, except the opening endowment.
     pub signal_lag_months: u32,
     /// Basis points per unit of one-way turnover.
-    pub cost_bps: f64,
+    pub cost_bps: BasisPoints,
 }
 
 impl Default for Strategy {
@@ -26,7 +31,7 @@ impl Default for Strategy {
             cap: None,
             rebalance_months: 1,
             signal_lag_months: 0,
-            cost_bps: 10.0,
+            cost_bps: BasisPoints::new(10.0),
         }
     }
 }
@@ -68,11 +73,6 @@ fn invalid(field: &str, message: impl Into<String>, hint: &str) -> Error {
 }
 
 impl Strategy {
-    /// Convert the quoted rate to a deduction in portfolio value units.
-    pub(super) fn transaction_cost(&self, pre_nav: f64, one_way_turnover: f64) -> f64 {
-        pre_nav * (one_way_turnover * self.cost_bps / 10_000.0)
-    }
-
     pub fn validate(&self, universe: usize) -> Result<()> {
         if self.rebalance_months == 0 {
             return Err(invalid(
@@ -81,7 +81,7 @@ impl Strategy {
                 "Choose one or more months",
             ));
         }
-        if !(0.0..10_000.0).contains(&self.cost_bps) {
+        if !(0.0..10_000.0).contains(&self.cost_bps.value()) {
             return Err(invalid(
                 "cost_bps",
                 "Invalid turnover cost",
@@ -96,7 +96,7 @@ impl Strategy {
                 "Select between one and the universe size",
             ));
         }
-        if let Some(cap) = self.cap
+        if let Some(cap) = self.cap.map(PortfolioWeight::value)
             && !(1.0 / count as f64..=1.0).contains(&cap)
         {
             return Err(invalid(
@@ -202,7 +202,7 @@ fn resolve_cutoff(ranked: &mut [(&String, f64)], k: usize) {
 
 #[derive(Default)]
 pub(super) struct Decision {
-    pub targets: BTreeMap<String, f64>,
+    pub targets: BTreeMap<String, PortfolioWeight>,
     pub scores: BTreeMap<String, f64>,
     pub reasons: BTreeMap<String, String>,
 }
@@ -224,7 +224,9 @@ pub(super) fn decide(stocks: &[Stock], rule: &Strategy, month: u32) -> Result<De
             )
         })?;
         decision.scores.insert(stock.id.clone(), score);
-        decision.targets.insert(stock.id.clone(), 0.0);
+        decision
+            .targets
+            .insert(stock.id.clone(), PortfolioWeight::new(0.0));
         if score > 0.0 {
             ranked.push((&stock.id, score));
         } else {
@@ -244,7 +246,7 @@ pub(super) fn decide(stocks: &[Stock], rule: &Strategy, month: u32) -> Result<De
         ranked.truncate(k);
     }
 
-    let cap = rule.cap.unwrap_or(1.0);
+    let cap = rule.cap.map_or(1.0, PortfolioWeight::value);
     if ranked.is_empty() || cap < 1.0 / ranked.len() as f64 {
         return Err(invalid(
             "weighting",
@@ -292,7 +294,7 @@ pub(super) fn decide(stocks: &[Stock], rule: &Strategy, month: u32) -> Result<De
         };
         decision
             .targets
-            .insert(id.clone(), uncapped_weight.min(cap));
+            .insert(id.clone(), PortfolioWeight::new(uncapped_weight.min(cap)));
         decision.reasons.insert(id.clone(), reason.into());
     }
     Ok(decision)

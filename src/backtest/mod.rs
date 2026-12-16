@@ -4,7 +4,12 @@ mod rules;
 mod schedule;
 pub use rules::{Expr, Strategy, Weighting};
 
-use crate::{Error, Result, generator::Market, numeric::sum};
+use crate::{
+    Error, Result,
+    generator::Market,
+    numeric::sum,
+    units::{Nav, PortfolioWeight, TradingCost, Turnover},
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,21 +22,21 @@ pub struct Backtest {
 pub struct Record {
     pub month: u32,
     /// Portfolio value after price changes, before transaction costs.
-    pub pre_nav: f64,
-    pub pre_weights: BTreeMap<String, f64>,
+    pub pre_nav: Nav,
+    pub pre_weights: BTreeMap<String, PortfolioWeight>,
     pub rebalanced: bool,
     /// Observation producing these targets. None on a hold.
     pub signal_month: Option<u32>,
     pub scores: BTreeMap<String, f64>,
     pub reasons: BTreeMap<String, String>,
-    pub targets: BTreeMap<String, f64>,
+    pub targets: BTreeMap<String, PortfolioWeight>,
     /// Signed changes in allocation. Initial endowment has no trades.
     pub trades: BTreeMap<String, f64>,
-    pub turnover: f64,
+    pub turnover: Turnover,
     /// Amount deducted in NAV units.
-    pub cost: f64,
-    pub nav: f64,
-    pub weights: BTreeMap<String, f64>,
+    pub cost: TradingCost,
+    pub nav: Nav,
+    pub weights: BTreeMap<String, PortfolioWeight>,
 }
 
 fn bad_market(month: u32, message: &str) -> Error {
@@ -80,13 +85,14 @@ pub fn run(market: &Market, strategy: &Strategy) -> Result<Backtest> {
     for (i, frame) in market.frames.iter().enumerate() {
         let month = frame.month;
         let mut pre_weights = BTreeMap::new();
-        let mut pre_nav = 1.0;
+        let mut pre_nav = Nav::new(1.0);
         if let Some(previous_record) = records.last() {
+            let mut relative_holdings = Vec::with_capacity(frame.stocks.len());
             for (stock, previous_stock) in frame.stocks.iter().zip(&market.frames[i - 1].stocks) {
-                let previous_weight = previous_record.weights[&stock.id];
+                let previous_weight = previous_record.weights[&stock.id].value();
                 // Even an unrepresentable price relative cannot move an empty position.
                 if previous_weight == 0.0 {
-                    pre_weights.insert(stock.id.clone(), 0.0);
+                    relative_holdings.push((&stock.id, 0.0));
                     continue;
                 }
                 let price_ratio = stock.price / previous_stock.price;
@@ -97,21 +103,25 @@ pub fn run(market: &Market, strategy: &Strategy) -> Result<Backtest> {
                         "Price relative or holding outside normal numeric range",
                     ));
                 }
-                pre_weights.insert(stock.id.clone(), unnormalized_weight);
+                relative_holdings.push((&stock.id, unnormalized_weight));
             }
-            let portfolio_growth_factor = sum(pre_weights.values().copied());
-            pre_nav = previous_record.nav * portfolio_growth_factor;
-            if !pre_nav.is_normal() || pre_nav <= 0.0 {
+            // Preserve the stock-ID summation order used in saved accounts.
+            relative_holdings.sort_unstable_by_key(|&(id, _)| id);
+            let portfolio_growth_factor =
+                sum(relative_holdings.iter().map(|&(_, holding)| holding));
+            pre_nav = Nav::new(previous_record.nav.value() * portfolio_growth_factor);
+            if !pre_nav.value().is_normal() || pre_nav.value() <= 0.0 {
                 return Err(bad_market(
                     month,
                     "Price changes took NAV outside its numeric range",
                 ));
             }
-            for weight in pre_weights.values_mut() {
-                if *weight > 0.0 && !(*weight / portfolio_growth_factor).is_normal() {
+            for (id, holding) in relative_holdings {
+                let weight = holding / portfolio_growth_factor;
+                if holding > 0.0 && !weight.is_normal() {
                     return Err(bad_market(month, "Holding underflow during normalization"));
                 }
-                *weight /= portfolio_growth_factor;
+                pre_weights.insert(id.clone(), PortfolioWeight::new(weight));
             }
         }
         let signal_month =
@@ -130,7 +140,7 @@ pub fn run(market: &Market, strategy: &Strategy) -> Result<Backtest> {
         let mut trades = BTreeMap::new();
         if rebalanced && month > 0 {
             for (id, weight) in &weights {
-                trades.insert(id.clone(), weight - pre_weights[id]);
+                trades.insert(id.clone(), weight.value() - pre_weights[id].value());
             }
         }
         let turnover = sum(trades.values().map(|trade| trade.abs())) / 2.0;
@@ -141,10 +151,10 @@ pub fn run(market: &Market, strategy: &Strategy) -> Result<Backtest> {
             ));
         }
         // A full switch can round a few bits above the one-way limit.
-        let turnover = turnover.min(1.0);
-        let cost = strategy.transaction_cost(pre_nav, turnover);
-        let nav = pre_nav - cost;
-        if !nav.is_normal() || nav <= 0.0 {
+        let turnover = Turnover::new(turnover.min(1.0));
+        let cost = strategy.cost_bps.cost_on(pre_nav, turnover);
+        let nav = pre_nav.after_cost(cost);
+        if !nav.value().is_normal() || nav.value() <= 0.0 {
             return Err(bad_market(
                 month,
                 "Costs took NAV outside its numeric range",

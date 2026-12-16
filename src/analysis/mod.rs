@@ -4,6 +4,7 @@ use crate::{
     backtest::Backtest,
     numeric::{Sum, sum},
     scenario::Scenario,
+    units::{ReturnFraction, TradingCost, Turnover},
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -20,21 +21,21 @@ pub enum Metric {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Measures {
-    pub net_return: f64,
-    pub turnover: f64,
+    pub net_return: ReturnFraction,
+    pub turnover: Turnover,
     pub mean_hhi: f64,
     pub max_drawdown: f64,
-    pub fees: f64,
+    pub fees: TradingCost,
 }
 
 impl Measures {
     pub fn get(&self, metric: Metric) -> f64 {
         match metric {
-            Metric::NetReturn => self.net_return,
-            Metric::Turnover => self.turnover,
+            Metric::NetReturn => self.net_return.value(),
+            Metric::Turnover => self.turnover.value(),
             Metric::MeanHhi => self.mean_hhi,
             Metric::MaxDrawdown => self.max_drawdown,
-            Metric::Fees => self.fees,
+            Metric::Fees => self.fees.value(),
         }
     }
 }
@@ -85,7 +86,7 @@ fn measure(path: &Backtest, start: u32, end: u32) -> Result<Measures> {
         return Err(numeric_error());
     }
     let opening_nav = records[0].nav;
-    let mut peak_nav = opening_nav;
+    let mut peak_nav = opening_nav.value();
     let mut max_drawdown = 0.0_f64;
     let mut turnover = Sum::default();
     let mut fees = Sum::default();
@@ -93,15 +94,18 @@ fn measure(path: &Backtest, start: u32, end: u32) -> Result<Measures> {
     for holding_month in records.windows(2) {
         // Concentration of positions actually held through the following return.
         let opening_record = &holding_month[0];
-        total_hhi.add(sum(opening_record.weights.values().map(|w| w * w)));
+        total_hhi.add(sum(opening_record
+            .weights
+            .values()
+            .map(|w| w.value() * w.value())));
         let closing_record = &holding_month[1];
-        turnover.add(closing_record.turnover);
-        fees.add(closing_record.cost);
-        peak_nav = peak_nav.max(closing_record.nav);
-        max_drawdown = max_drawdown.max(1.0 - closing_record.nav / peak_nav);
+        turnover.add(closing_record.turnover.value());
+        fees.add(closing_record.cost.value());
+        peak_nav = peak_nav.max(closing_record.nav.value());
+        max_drawdown = max_drawdown.max(1.0 - closing_record.nav.value() / peak_nav);
     }
-    let net_return = records.last().unwrap().nav / opening_nav - 1.0;
-    if net_return == -1.0 || max_drawdown == 1.0 {
+    let net_return = records.last().unwrap().nav.return_since(opening_nav);
+    if net_return.value() == -1.0 || max_drawdown == 1.0 {
         return Err(precision_error(
             start,
             end,
@@ -109,7 +113,7 @@ fn measure(path: &Backtest, start: u32, end: u32) -> Result<Measures> {
         ));
     }
     let (turnover, fees, total_hhi) = (turnover.value(), fees.value(), total_hhi.value());
-    if ![net_return, turnover, fees, total_hhi, max_drawdown]
+    if ![net_return.value(), turnover, fees, total_hhi, max_drawdown]
         .iter()
         .all(|v| v.is_finite())
     {
@@ -117,17 +121,17 @@ fn measure(path: &Backtest, start: u32, end: u32) -> Result<Measures> {
     }
     Ok(Measures {
         net_return,
-        turnover,
+        turnover: Turnover::new(turnover),
         mean_hhi: total_hhi / f64::from(end - start),
         max_drawdown,
-        fees,
+        fees: TradingCost::new(fees),
     })
 }
 
 /// Screen a difference of returns, including a difference of two paired
 /// effects. Supply every arm so that large common terms remain visible.
-pub fn unresolved_return(delta: f64, months: u32, arms: &[f64]) -> bool {
-    let scale = arms.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+pub fn unresolved_return(delta: f64, months: u32, arms: &[ReturnFraction]) -> bool {
+    let scale = arms.iter().fold(0.0_f64, |m, x| m.max(x.value().abs()));
     let step = 8.0 * f64::EPSILON * scale;
     let resolution = step * f64::from(months);
     // Keep ordinary ties when an individual return resolves the tolerance.
@@ -143,11 +147,9 @@ pub fn compare(
 ) -> Result<Pair> {
     for path in [control_backtest, variant_backtest] {
         if path.records.len() != scenario.months() as usize + 1
-            || path
-                .records
-                .iter()
-                .enumerate()
-                .any(|(i, r)| r.month as usize != i || !r.nav.is_finite() || r.nav <= 0.)
+            || path.records.iter().enumerate().any(|(i, r)| {
+                r.month as usize != i || !r.nav.value().is_finite() || r.nav.value() <= 0.
+            })
         {
             return Err(Error::new(
                 "invalid_timeline",

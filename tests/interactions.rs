@@ -3,6 +3,7 @@ use simtick::{
     backtest::{Expr, Strategy, Weighting, run},
     generator::{Market, generate},
     scenario::Scenario,
+    units::{BasisPoints, PortfolioWeight},
 };
 
 fn scenario() -> Scenario {
@@ -22,10 +23,13 @@ fn check_pair(original: &Market, requoted: &Market, rule: &Strategy) {
         assert_eq!(row.signal_month, signal, "month {m}, {rule:?}");
         assert_eq!(row.rebalanced, signal.is_some());
         let buys = row.trades.values().filter(|x| **x > 0.).sum::<f64>();
-        let fee = row.pre_nav * rule.cost_bps / 10_000. * buys;
-        assert!((row.cost - fee).abs() < 1e-14, "month {m}, {rule:?}");
-        assert!((row.nav - (row.pre_nav - fee)).abs() < 1e-13);
-        assert!((row.weights.values().sum::<f64>() - 1.).abs() < 1e-12);
+        let fee = row.pre_nav.value() * rule.cost_bps.value() / 10_000. * buys;
+        assert!(
+            (row.cost.value() - fee).abs() < 1e-14,
+            "month {m}, {rule:?}"
+        );
+        assert!((row.nav.value() - (row.pre_nav.value() - fee)).abs() < 1e-13);
+        assert!((row.weights.values().map(|w| w.value()).sum::<f64>() - 1.).abs() < 1e-12);
 
         if let Some(t) = signal {
             let stocks = &original.frames[t as usize].stocks;
@@ -43,15 +47,22 @@ fn check_pair(original: &Market, requoted: &Market, rule: &Strategy) {
                     s.id
                 );
             }
-            let held = row.weights.values().filter(|w| **w > 0.).count();
+            let held = row.weights.values().filter(|w| w.value() > 0.).count();
             assert_eq!(held, rule.top_k.unwrap_or(stocks.len()));
             // No near ties straddle the cutoff in this fixture. Equal scores
             // break by ID. A wrong pair can satisfy both the cap and budget.
             ranking.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(b.0)));
             for (id, _) in &ranking[..held] {
-                assert!(row.weights[*id] > 0., "missing {id}, month {m}, {rule:?}");
+                assert!(
+                    row.weights[*id].value() > 0.,
+                    "missing {id}, month {m}, {rule:?}"
+                );
             }
-            assert!(row.weights.values().all(|&w| w <= rule.cap.unwrap_or(1.)));
+            assert!(
+                row.weights
+                    .values()
+                    .all(|&w| w <= rule.cap.unwrap_or(PortfolioWeight::new(1.)))
+            );
         } else {
             assert_eq!(row.weights, row.pre_weights);
             assert!(row.trades.is_empty());
@@ -86,7 +97,7 @@ fn lag_fees_and_selection_are_invariant_to_share_units() {
         Weighting::Score(margin),
     ] {
         for top_k in [None, Some(2)] {
-            for cap in [None, Some(0.5)] {
+            for cap in [None, Some(PortfolioWeight::new(0.5))] {
                 for signal_lag_months in [0, 1, 3] {
                     for rebalance_months in [1, 2] {
                         for cost_bps in [0., 125.] {
@@ -96,7 +107,7 @@ fn lag_fees_and_selection_are_invariant_to_share_units() {
                                 cap,
                                 signal_lag_months,
                                 rebalance_months,
-                                cost_bps,
+                                cost_bps: BasisPoints::new(cost_bps),
                             };
                             check_pair(&original, &requoted, &rule);
                             cases += 1;
@@ -131,5 +142,5 @@ fn a_fixed_history_agrees_with_the_intel_mac_reference_within_rounding() {
     };
     let rows = run(&market, &delayed).unwrap().records;
     assert_eq!(rows[7].signal_month, Some(6));
-    assert!((rows[12].nav - 0.9470299730815152).abs() < 1e-12);
+    assert!((rows[12].nav.value() - 0.9470299730815152).abs() < 1e-12);
 }
