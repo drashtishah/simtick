@@ -252,3 +252,61 @@ fn tiny_but_normal_scores_survive_and_underflow_is_an_error() {
         }
     }
 }
+
+#[test]
+fn decline_then_recovery_cannot_amplify_a_subnormal_holding() {
+    let m = history(&[&[1e200, 1.], &[1.5e-123, 1.], &[1., 1.], &[1e200, 1.]]);
+    let rule = Strategy {
+        weighting: Weighting::Equal,
+        rebalance_months: 4,
+        cost_bps: 0.,
+        ..Default::default()
+    };
+    assert_eq!(run(&m, &rule).unwrap_err().code, "invalid_market");
+}
+
+#[test]
+fn identical_assets_do_not_create_a_winner() {
+    let mut price = 1.;
+    let rows: Vec<_> = (0..=120)
+        .map(|_| {
+            let row = vec![price; 100];
+            price *= 1.025;
+            row
+        })
+        .collect();
+    let m = history(&rows.iter().map(Vec::as_slice).collect::<Vec<_>>());
+    let mut rule = Strategy {
+        weighting: Weighting::Equal,
+        cost_bps: 0.,
+        ..Default::default()
+    };
+    let end = |s: &Strategy| run(&m, s).unwrap().records[120].nav;
+    let all = end(&rule);
+    rule.top_k = Some(1);
+    close(all, end(&rule));
+}
+
+#[test]
+fn full_switch_respects_the_turnover_bound() {
+    let mut m = history(&[&[1.; 18], &[1.; 18]]);
+    for (i, s) in m.frames[1].stocks.iter_mut().enumerate() {
+        s.price = if i < 9 { 0.02 } else { 1.0 };
+    }
+    for stock in &mut m.frames[0].stocks[..9] {
+        stock.price = 2.0;
+    }
+    let rule = Strategy {
+        top_k: Some(9),
+        cost_bps: 10_000.0_f64.next_down(),
+        ..Default::default()
+    };
+    for f in &mut m.frames {
+        for (i, s) in f.stocks.iter_mut().enumerate() {
+            s.id = format!("F{i:03}");
+        }
+    }
+    let result = run(&m, &rule).unwrap();
+    assert_eq!(result.records[1].turnover, 1.);
+    assert!(result.records[1].nav > 0.);
+}

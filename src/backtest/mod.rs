@@ -3,7 +3,7 @@
 mod rules;
 pub use rules::{Expr, Strategy, Weighting};
 
-use crate::{Error, Result, generator::Market};
+use crate::{Error, Result, generator::Market, numeric::sum};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -81,7 +81,6 @@ pub fn run(market: &Market, strategy: &Strategy) -> Result<Backtest> {
         let mut pre_weights = BTreeMap::new();
         let mut pre_nav = 1.0;
         if let Some(previous) = records.last() {
-            let mut growth = 0.0;
             for (stock, old) in frame.stocks.iter().zip(&market.frames[i - 1].stocks) {
                 let weight = previous.weights[&stock.id];
                 // Even an unrepresentable price relative cannot move an empty position.
@@ -89,22 +88,26 @@ pub fn run(market: &Market, strategy: &Strategy) -> Result<Backtest> {
                     pre_weights.insert(stock.id.clone(), 0.0);
                     continue;
                 }
-                let value = weight * (stock.price / old.price);
-                if value == 0.0 {
-                    return Err(bad_market(month, "Holding underflow during price change"));
+                let relative = stock.price / old.price;
+                let value = weight * relative;
+                if !relative.is_normal() || !value.is_normal() {
+                    return Err(bad_market(
+                        month,
+                        "Price relative or holding outside normal numeric range",
+                    ));
                 }
-                growth += value;
                 pre_weights.insert(stock.id.clone(), value);
             }
+            let growth = sum(pre_weights.values().copied());
             pre_nav = previous.nav * growth;
-            if !pre_nav.is_finite() || pre_nav <= 0.0 {
+            if !pre_nav.is_normal() || pre_nav <= 0.0 {
                 return Err(bad_market(
                     month,
                     "Price changes took NAV outside its numeric range",
                 ));
             }
             for value in pre_weights.values_mut() {
-                if *value > 0.0 && *value / growth == 0.0 {
+                if *value > 0.0 && !(*value / growth).is_normal() {
                     return Err(bad_market(month, "Holding underflow during normalization"));
                 }
                 *value /= growth;
@@ -132,14 +135,18 @@ pub fn run(market: &Market, strategy: &Strategy) -> Result<Backtest> {
                 trades.insert(id.clone(), weight - pre_weights[id]);
             }
         }
-        let turnover = trades
-            .values()
-            .map(|trade| trade.abs())
-            .fold(0.0, |a, b| a + b)
-            / 2.0;
+        let turnover = sum(trades.values().map(|trade| trade.abs())) / 2.0;
+        if !turnover.is_finite() || turnover > 1.0 + 1e-12 {
+            return Err(bad_market(
+                month,
+                "Turnover exceeded a full long-only switch",
+            ));
+        }
+        // A full switch can round a few bits above the one-way limit.
+        let turnover = turnover.min(1.0);
         let cost = strategy.transaction_cost(pre_nav, turnover);
         let nav = pre_nav - cost;
-        if !nav.is_finite() || nav <= 0.0 {
+        if !nav.is_normal() || nav <= 0.0 {
             return Err(bad_market(
                 month,
                 "Costs took NAV outside its numeric range",

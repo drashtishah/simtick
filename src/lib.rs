@@ -1,6 +1,7 @@
 //! Offline experiments on fictional equities.
 #![forbid(unsafe_code)]
 mod error;
+mod numeric;
 pub use error::{Error, Result};
 pub mod analysis;
 pub mod backtest;
