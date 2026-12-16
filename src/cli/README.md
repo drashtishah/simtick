@@ -58,6 +58,6 @@ Each completed run has a folder under `runs/ID`. Copy that entire folder into an
 
 The manifest checks for accidental edits. It is unsigned and cannot authenticate a replacement of both the evidence and its hashes. Replaying the arithmetic cannot establish the realism of the model. Read the [research limits](../../docs/research/README.md).
 
-A rejected static plan writes nothing. If the simulation fails after validation, its folder goes under `failures/ID` with a failure record. An interrupted process can leave a hidden pending folder that is excluded from history. A retry creates a new attempt.
+A rejected static plan writes nothing. If the simulation fails after validation, its folder goes under `failures/ID` with a failure record. `history` lists markers. `status` checks that the failure names this run and contains a structured error. Failed attempts have no completed manifest, so these checks cannot detect every edit. An interrupted process can leave a hidden pending folder that is excluded from history. A retry creates a new attempt.
 
 The plan input limit is 8 MiB. Up to 10,000 distinct seeds are handled one at a time, each with at most one million company observations including opening. Each pair lives in memory, and detailed output grows with every path. Try a few seeds and inspect storage before starting a large batch.

@@ -66,6 +66,23 @@ pub(super) fn status(project: &Path, run: Option<String>) -> Result<Value> {
         let failed = project.join("failures").join(&id);
         if failed.join("failure.json").is_file() {
             let failure: Value = load(&failed.join("failure.json"))?;
+            if failure["run_id"] != id
+                || failure["event"] != "failure"
+                || failure["severity"] != "error"
+                || !failure["error"]["retryable"].is_boolean()
+                || ["code", "field", "message", "hint"].iter().any(|&name| {
+                    failure["error"][name]
+                        .as_str()
+                        .is_none_or(|s| s.trim().is_empty())
+                })
+            {
+                return Err(Error::new(
+                    "evidence_mismatch",
+                    "failure.json",
+                    "Incomplete failure record or mismatched run ID",
+                    "Recover the original failure record for this ID. Do not rely on its diagnosis",
+                ));
+            }
             return Ok(
                 json!({"status":"failed","run_id":id,"failure":failure,"path":failed,"next":"Inspect failure.json and revise plan.json in a new file"}),
             );
