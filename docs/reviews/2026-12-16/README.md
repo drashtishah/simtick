@@ -20,6 +20,8 @@ The [experiment management review](experiment-management.md) traces 0.3.0 throug
 
 The [type safety review](type-safety.md) checks 0.4.0 against earlier accounts, tests which mistakes Rust rejects during compilation and explains where validation still matters.
 
+The [redundancy review](redundancy.md) counts unused replay checksums, tests a shortcut that misses a damaged manifest and identifies repeated rules and test setup.
+
 Paths in this table start at the repository root. The links go to the detailed reviews.
 
 | Review | Implementation and tests | Evidence and disposition |
