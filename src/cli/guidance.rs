@@ -14,7 +14,8 @@ pub(super) fn capabilities() -> Value {
         "scope": "Offline paired experiments on fictional monthly equity paths. Results depend on model inputs and do not forecast real returns.",
         "usage": "simtick [--project DIR] [--json] COMMAND. JSON by default. PLAN is a JSON file or - for stdin.",
         "commands": [
-            "capabilities", "example [cap|carbon|custom|lag]", "schema [--scenario]", "generate [SCENARIO] --seed S [--month M | --full]", "validate PLAN",
+            "capabilities", "example [cap|carbon|custom|lag]", "schema [--scenario|--search]", "generate [SCENARIO] --seed S [--month M | --full]", "validate PLAN",
+            "search --example", "search FILE [--validate]", "search --verify SEARCH_ID",
             "review --plan PLAN", "run PLAN", "status [--run ID]", "history", "cost-sensitivity [--run ID] [--cost-bps BPS]",
             "review --run ID [--blind]", "inspect --run ID --seed S [--month M]",
             "logs --run ID [--seed S] [--month M] [--event E] [--severity L] [--limit N] [--offset N]",
@@ -36,6 +37,7 @@ pub(super) fn capabilities() -> Value {
         "delta": "Variant minus control by seed. Positive means larger. Absolute deltas <= 1e-12 count as ties. Phase intervals start at the previous close.",
         "cost_sensitivity":"Reuse a saved rule comparison and change trading costs on both sides, preserving its primary metric. No --run creates two 64-seed cap experiments at 0 and 25 bps by default. Compare the two effects within each seed.",
         "precision":"Across seed-level primary deltas report sample_sd (n-1 denominator) and monte_carlo_se = sample_sd / sqrt(n). Both null for one seed. Reusing seeds for selection biases inference.",
+        "search":"Start with search --example. Set one rule plan and additional variants changing the same field. Prefer higher or lower variant_mean of the primary measure. The earliest candidate within 1e-12 of the best wins. Use search FILE --validate first. Each search saves all runs in a separate project under searches/ID. Use the returned project for run commands and the original project for search --verify ID. Keep failed attempts and all discovery results. Report the fresh holdout separately. Repeated selection on holdouts biases inference.",
         "strategy_defaults": Strategy::default(),
         "weighting": {
             "choices": ["market", "equal", {"score":{"div":["earnings","market_cap"]}}],
@@ -55,7 +57,7 @@ pub(super) fn capabilities() -> Value {
         },
         "reproduction":"verify checks saved hashes. Add --regenerate to rebuild markets from plan and seeds. replay recomputes using saved markets. Preserve the original version, source digest, platform and run ID.",
         "review": "Use --blind to reason before reading prior findings. Omit --blind to see saved answers and outstanding questions. Use the answer_format template and cite manifest.json or paths under its sha256 key.",
-        "logging": "Filter event by initial, hold or rebalance and severity by info or warning. A failed simulation has a separate failure.json accessible with status.",
+        "logging": "Filter event by initial, hold or rebalance and severity by info or warning. A failed simulation has a separate failure.json accessible with status. The history command lists search folders separately. A saved result still needs verification.",
         "evidence": [
             "runs/ID/{plan,summary,manifest,review}.json",
             "runs/ID/SEED/{market,control,variant,pair}.json",

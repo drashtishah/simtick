@@ -6,6 +6,7 @@ mod io;
 mod query;
 mod review;
 mod run;
+mod search;
 mod sensitivity;
 
 use clap::{Parser, Subcommand};
@@ -45,6 +46,24 @@ enum Command {
         /// Return the standalone economic scenario schema.
         #[arg(long)]
         scenario: bool,
+        /// Return the schema for a declared strategy search.
+        #[arg(long, conflicts_with = "scenario")]
+        search: bool,
+    },
+    /// Choose a rule on shared discovery seeds, then test only that rule on fresh seeds.
+    Search {
+        /// JSON declaration or - for stdin.
+        #[arg(required_unless_present_any=["example","verify"])]
+        file: Option<PathBuf>,
+        /// Print an editable declaration without running it.
+        #[arg(long, conflicts_with_all=["file","verify"])]
+        example: bool,
+        /// Check the declaration before starting any runs.
+        #[arg(long, requires = "file")]
+        validate: bool,
+        /// Check the selection, regenerate and replay every run in this search.
+        #[arg(long, conflicts_with = "file", value_name = "SEARCH_ID")]
+        verify: Option<String>,
     },
     /// Generate a market directly from a scenario file or stdin. Omit the file for the built-in scenario.
     Generate {
@@ -152,10 +171,24 @@ impl Cli {
         let value = match self.command {
             Command::Capabilities => Ok(guidance::capabilities()),
             Command::Example { example } => Ok(json!(examples::example(example)?)),
-            Command::Schema { scenario: false } => Ok(json!(schemars::schema_for!(Plan))),
-            Command::Schema { scenario: true } => {
+            Command::Schema { search: true, .. } => {
+                Ok(json!(schemars::schema_for!(search::Search)))
+            }
+            Command::Schema {
+                scenario: false, ..
+            } => Ok(json!(schemars::schema_for!(Plan))),
+            Command::Schema { scenario: true, .. } => {
                 Ok(json!(schemars::schema_for!(simtick::scenario::Scenario)))
             }
+            Command::Search {
+                verify: Some(id), ..
+            } => search::verify(p, &id),
+            Command::Search {
+                file: Some(file),
+                validate,
+                ..
+            } => io::input::<search::Search>(&file)?.start(p, validate),
+            Command::Search { .. } => search::demo(),
             Command::Generate {
                 scenario,
                 seed,

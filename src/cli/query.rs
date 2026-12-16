@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-fn valid(id: &str) -> bool {
+pub(super) fn valid(id: &str) -> bool {
     id.split_once('-').is_some_and(|(t, p)| {
         t.len() == 20 && !p.is_empty() && t.bytes().chain(p.bytes()).all(|x| x.is_ascii_digit())
     })
@@ -49,7 +49,32 @@ pub(super) fn history(project: &Path) -> Result<Value> {
         }
     }
     entries.sort_by(|a, b| b["run_id"].as_str().cmp(&a["run_id"].as_str()));
-    Ok(json!({"attempts":entries}))
+    let root = project.join("searches");
+    let mut searches = Vec::new();
+    if root.try_exists().map_err(|e| disk(&root, e))? {
+        for item in fs::read_dir(&root).map_err(|e| disk(&root, e))? {
+            let path = item.map_err(|e| disk(&root, e))?.path();
+            if let Some(id) = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .filter(|id| valid(id))
+                && path.is_dir()
+            {
+                let result_saved = path.join("result.json").is_file();
+                let next = if result_saved {
+                    json!(["simtick", "--project", project, "search", "--verify", id])
+                } else {
+                    json!(["simtick", "--project", path, "history"])
+                };
+                searches.push(
+                    json!({"search_id":id,"project":path,"result_saved":result_saved,
+                    "next_argv":[next]}),
+                );
+            }
+        }
+    }
+    searches.sort_by(|a, b| b["search_id"].as_str().cmp(&a["search_id"].as_str()));
+    Ok(json!({"attempts":entries,"searches":searches}))
 }
 
 pub(super) fn status(project: &Path, run: Option<String>) -> Result<Value> {
@@ -59,6 +84,11 @@ pub(super) fn status(project: &Path, run: Option<String>) -> Result<Value> {
         let list = history(project)?;
         match list["attempts"][0]["run_id"].as_str() {
             Some(id) => id.to_owned(),
+            None if !list["searches"][0].is_null() => {
+                return Ok(
+                    json!({"status":"no_standalone_runs","latest_search":list["searches"][0],"next":"simtick history"}),
+                );
+            }
             None => return Ok(json!({"status":"empty","next":"simtick example"})),
         }
     };

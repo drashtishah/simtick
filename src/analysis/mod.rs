@@ -28,7 +28,7 @@ pub struct Measures {
 }
 
 impl Measures {
-    fn get(&self, metric: Metric) -> f64 {
+    pub fn get(&self, metric: Metric) -> f64 {
         match metric {
             Metric::NetReturn => self.net_return,
             Metric::Turnover => self.turnover,
@@ -65,7 +65,7 @@ fn numeric_error() -> Error {
     )
 }
 
-const TIE: f64 = 1e-12;
+pub const TIE: f64 = 1e-12;
 
 fn precision_error(start: u32, end: u32, message: &str) -> Error {
     Error::new(

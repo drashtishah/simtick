@@ -1,0 +1,321 @@
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{collections::BTreeSet, fs, path::Path, process::Command};
+use tempfile::tempdir;
+
+fn cli(project: &Path, args: &[&str], success: bool) -> Value {
+    let out = Command::new(env!("CARGO_BIN_EXE_simtick"))
+        .current_dir(project)
+        .arg("--project")
+        .arg(project)
+        .args(args)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.success(), success, "{args:?} {out:?}");
+    serde_json::from_slice(if success { &out.stdout } else { &out.stderr }).unwrap()
+}
+
+fn read(path: impl AsRef<Path>) -> Value {
+    serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+}
+
+fn declare(project: &Path, design: &Value) {
+    fs::write(project.join("design.json"), design.to_string()).unwrap();
+}
+
+#[test]
+fn search_freezes_exactly_the_winning_plan_and_replays_every_candidate() {
+    let tmp = tempdir().unwrap();
+    let p = tmp.path();
+    let mut design = cli(p, &["search", "--example"], true);
+    // One holding period uses opening values 24, 6, 6, 6 million. After capping,
+    // split the remainder equally among the three smaller firms.
+    let phases = &mut design["plan"]["scenario"]["phases"];
+    phases.as_array_mut().unwrap().truncate(1);
+    phases[0]["months"] = json!(1);
+    for (direction, winner) in [("lower", 1), ("higher", 0)] {
+        design["prefer"] = json!(direction);
+        declare(p, &design);
+        let search = cli(p, &["search", "design.json"], true);
+        let id = search["search_id"].as_str().unwrap();
+        let dir = p.join("searches").join(id);
+        assert_eq!(cli(p, &["history"], true)["searches"][0]["search_id"], id);
+        assert_eq!(
+            cli(p, &["status"], true)["latest_search"]["result_saved"],
+            true
+        );
+        assert_eq!(search["project"], dir.to_str().unwrap());
+        assert_eq!(read(dir.join("design.json")), design);
+        let result = read(dir.join("result.json"));
+        assert_eq!(result, search["result"]);
+        assert_eq!(result["selected_index"], winner);
+        let runs = dir.join("runs");
+        assert_eq!(fs::read_dir(&runs).unwrap().count(), 3);
+        let plan = |row: &Value| read(runs.join(row["run_id"].as_str().unwrap()).join("plan.json"));
+        for (i, cap) in [0.4, 0.3].into_iter().enumerate() {
+            let row = &result["discovery"][i];
+            let mut expected = design["plan"].clone();
+            expected["comparison"]["variant"]["cap"] = json!(cap);
+            assert_eq!(plan(row), expected);
+            let delta = cap * cap + (1. - cap) * (1. - cap) / 3. - 19. / 49.;
+            assert!((row["variant_minus_control"]["mean"].as_f64().unwrap() - delta).abs() < 1e-14);
+        }
+        let frozen = read(dir.join("selection.json"));
+        let held = plan(&result["holdout"]);
+        assert_eq!(frozen["holdout_plan"], held);
+        let mut expected = plan(&result["discovery"][winner]);
+        let mut used: BTreeSet<u64> = serde_json::from_value(expected["seeds"].clone()).unwrap();
+        let seeds = held["seeds"].as_array().unwrap();
+        assert_eq!(
+            seeds.len(),
+            design["holdout_count"].as_u64().unwrap() as usize
+        );
+        for seed in seeds {
+            let n = seed.as_u64().unwrap();
+            assert!(n < 1 << 53 && used.insert(n));
+        }
+        expected["seeds"] = held["seeds"].clone();
+        assert_eq!(held, expected);
+        let verified = cli(p, &["search", "--verify", id], true);
+        assert_eq!(verified["verified"], true);
+        assert_eq!(verified["selected_index"], winner);
+        assert_eq!(verified["replayed_runs"], 3);
+    }
+}
+
+#[test]
+fn invalid_searches_never_start_discovery() {
+    let tmp = tempdir().unwrap();
+    let p = tmp.path();
+    let design = cli(p, &["search", "--example"], true);
+    let schema = cli(p, &["schema", "--search"], true);
+    assert_eq!(schema["properties"]["holdout_count"]["maximum"], 10000);
+    declare(p, &design);
+    let check = cli(p, &["search", "design.json", "--validate"], true);
+    assert_eq!(check["resolved"], design);
+    assert_eq!(check["candidates"], 2);
+    for (pointer, value, field) in [
+        ("/holdout_count", json!(0), "holdout_count"),
+        ("/holdout_count", json!(10001), "holdout_count"),
+        ("/additional_variants", json!([]), "additional_variants"),
+        (
+            "/additional_variants/0",
+            design["plan"]["comparison"]["variant"].clone(),
+            "additional_variants[0]",
+        ),
+        (
+            "/additional_variants/0/cost_bps",
+            json!(20),
+            "additional_variants[0]",
+        ),
+        (
+            "/plan",
+            cli(p, &["example", "carbon"], true),
+            "plan.comparison",
+        ),
+        ("/plan/seeds", json!([7, 7]), "plan.seeds"),
+        (
+            "/plan/scenario/noise",
+            json!({"market":0,"sector":0,"company":0}),
+            "plan.scenario.noise",
+        ),
+    ] {
+        let mut bad = design.clone();
+        *bad.pointer_mut(pointer).unwrap() = value;
+        declare(p, &bad);
+        let failure = cli(p, &["search", "design.json"], false);
+        assert_eq!(failure["error"]["field"], field, "{failure}");
+    }
+    assert!(!p.join("searches").exists());
+}
+
+#[test]
+fn rehashing_selection_cannot_change_the_winner_or_hide_a_damaged_loser() {
+    let tmp = tempdir().unwrap();
+    let p = tmp.path();
+    let mut design = cli(p, &["search", "--example"], true);
+    design["holdout_count"] = json!(1);
+    declare(p, &design);
+    let search = cli(p, &["search", "design.json"], true);
+    let id = search["search_id"].as_str().unwrap();
+    let verify = ["search", "--verify", id];
+    let dir = p.join("searches").join(id);
+    let frozen = read(dir.join("selection.json"));
+    let result = &search["result"];
+    assert_eq!(result["selected_index"], 1);
+    // Supply real, replayable replacement runs. The hashes and summaries agree,
+    // so only reconstructing the selection from the design can catch the swap.
+    for (winner, seed) in [
+        (0, frozen["holdout_plan"]["seeds"][0].clone()),
+        (1, design["plan"]["seeds"][0].clone()),
+        (1, json!((1u64 << 53) + 1)),
+    ] {
+        let mut forged = frozen.clone();
+        forged["selected_index"] = json!(winner);
+        if winner == 0 {
+            forged["holdout_plan"]["comparison"] = design["plan"]["comparison"].clone();
+        }
+        forged["holdout_plan"]["seeds"] = json!([seed]);
+        fs::write(dir.join("swap.json"), forged["holdout_plan"].to_string()).unwrap();
+        let replacement = cli(&dir, &["run", "swap.json"], true);
+        let bytes = serde_json::to_vec(&forged).unwrap();
+        let mut report = result.clone();
+        for (key, value) in report["holdout"].as_object_mut().unwrap() {
+            *value = match key.as_str() {
+                "manifest_sha256" => {
+                    let manifest = dir
+                        .join("runs")
+                        .join(replacement["run_id"].as_str().unwrap())
+                        .join("manifest.json");
+                    json!(format!("{:x}", Sha256::digest(fs::read(manifest).unwrap())))
+                }
+                "variant_mean" => {
+                    let pair = dir
+                        .join("runs")
+                        .join(replacement["run_id"].as_str().unwrap())
+                        .join(seed.to_string())
+                        .join("pair.json");
+                    read(pair)["overall"]["variant"]["mean_hhi"].clone()
+                }
+                _ => replacement[key].clone(),
+            };
+        }
+        report["selected_index"] = json!(winner);
+        report["selection_sha256"] = json!(format!("{:x}", Sha256::digest(&bytes)));
+        fs::write(dir.join("selection.json"), bytes).unwrap();
+        fs::write(dir.join("result.json"), report.to_string()).unwrap();
+        assert_eq!(cli(p, &verify, false)["error"]["field"], "selection.json");
+    }
+
+    fs::write(dir.join("selection.json"), frozen.to_string()).unwrap();
+    fs::write(dir.join("result.json"), result.to_string()).unwrap();
+    let loser = result["discovery"][0]["run_id"].as_str().unwrap();
+    fs::write(dir.join("runs").join(loser).join("summary.json"), "{}").unwrap();
+    assert_eq!(
+        cli(p, &verify, false)["error"]["field"],
+        "candidate[0].summary.json"
+    );
+}
+
+#[test]
+fn failed_candidate_preserves_prior_evidence_without_a_selection() {
+    let tmp = tempdir().unwrap();
+    let p = tmp.path();
+    let mut design = cli(p, &["search", "--example"], true);
+    design["plan"] = cli(p, &["example", "custom"], true);
+    let mut bad = design["plan"]["control"].clone();
+    bad["weighting"] = json!({"score":{"div":["earnings","carbon_cost"]}});
+    design["additional_variants"] = json!([bad]);
+    declare(p, &design);
+    assert_eq!(
+        cli(p, &["search", "design.json", "--validate"], true)["valid"],
+        true
+    );
+    let failed = cli(p, &["search", "design.json"], false);
+    assert!(
+        failed["error"]["field"]
+            .as_str()
+            .unwrap()
+            .contains("candidate[1]")
+    );
+    let entry = fs::read_dir(p.join("searches"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap();
+    let dir = entry.path();
+    assert_eq!(
+        cli(p, &["history"], true)["searches"][0]["result_saved"],
+        false
+    );
+    assert_eq!(read(dir.join("design.json")), design);
+    assert!(!dir.join("selection.json").exists());
+    assert!(!dir.join("result.json").exists());
+    let history = cli(&dir, &["history"], true);
+    let attempts = history["attempts"].as_array().unwrap();
+    assert_eq!(attempts.len(), 2);
+    assert_eq!(attempts[0]["status"], "failed");
+    assert_eq!(attempts[1]["status"], "completed");
+    let id = attempts[1]["run_id"].as_str().unwrap();
+    assert_eq!(cli(&dir, &["replay", "--run", id], true)["replayed"], true);
+    cli(
+        p,
+        &["search", "--verify", entry.file_name().to_str().unwrap()],
+        false,
+    );
+}
+
+#[test]
+fn a_large_shared_control_cannot_hide_the_winning_return() {
+    let tmp = tempdir().unwrap();
+    let p = tmp.path();
+    let mut d = cli(p, &["search", "--example"], true);
+    d["prefer"] = json!("higher");
+    let plan = &mut d["plan"];
+    plan["question"] = json!("Which single stock rule earns more?");
+    plan["hypothesis"] = json!("The inverse price rule earns more.");
+    plan["seeds"] = json!([46]);
+    plan["primary"] = json!("net_return");
+    plan["scenario"]["phases"] =
+        json!([{"name":"stress","months":1,"monthly_growth":0,"carbon_price":0}]);
+    plan["scenario"]["noise"] = json!({"market":0,"sector":0,"company":30});
+    let rule = |weighting: Value| json!({"weighting":weighting,"rebalance_months":2,"cost_bps":0,"top_k":1});
+    plan["control"] = rule(json!("market"));
+    plan["comparison"] = json!({"kind":"rule","field":"weighting","variant":rule(json!("equal"))});
+    d["additional_variants"] = json!([rule(json!({"score":{"div":[{"constant":1},"price"]}}))]);
+    d["holdout_count"] = json!(1);
+    declare(p, &d);
+    let trial = cli(p, &["search", "design.json"], true);
+    let rows = &trial["result"]["discovery"];
+    assert_eq!(
+        rows[0]["variant_minus_control"]["mean"],
+        rows[1]["variant_minus_control"]["mean"]
+    );
+    assert_eq!(rows[0]["variant_mean"], -0.99);
+    assert!((rows[1]["variant_mean"].as_f64().unwrap() - 6.494169743983969).abs() < 1e-12);
+    assert_eq!(trial["result"]["selected_index"], 1);
+    cli(
+        p,
+        &["search", "--verify", trial["search_id"].as_str().unwrap()],
+        true,
+    );
+}
+
+#[test]
+fn reject_ambiguous_selections_and_damaged_manifest_metadata() {
+    let tmp = tempdir().unwrap();
+    let p = tmp.path();
+    let design = cli(p, &["search", "--example"], true);
+    declare(p, &design);
+    let trial = cli(p, &["search", "design.json"], true);
+    let dir = Path::new(trial["project"].as_str().unwrap());
+    let args = ["search", "--verify", trial["search_id"].as_str().unwrap()];
+    for file in ["selection.json", "result.json"] {
+        let path = dir.join(file);
+        let original = fs::read_to_string(&path).unwrap();
+        fs::write(&path, original.replacen('{', "{\"selected_index\":999,", 1)).unwrap();
+        assert_eq!(cli(p, &args, false)["error"]["field"], file);
+        fs::write(&path, &original).unwrap();
+    }
+    let id = trial["result"]["discovery"][0]["run_id"].as_str().unwrap();
+    let file = dir.join("runs").join(id).join("manifest.json");
+    let mut manifest = read(&file);
+    manifest["build"]["source_sha256"] = json!("bad");
+    fs::write(file, manifest.to_string()).unwrap();
+    assert_eq!(cli(p, &args, false)["error"]["code"], "evidence_mismatch");
+}
+
+#[test]
+fn fee_sign_on_zero_cannot_create_another_candidate() {
+    let tmp = tempdir().unwrap();
+    let p = tmp.path();
+    let mut design = cli(p, &["search", "--example"], true);
+    design["plan"]["comparison"] =
+        json!({"kind":"rule","field":"cost_bps","variant":{"cost_bps":0.}});
+    design["additional_variants"] = json!([{"cost_bps":-0.0}]);
+    declare(p, &design);
+    assert_eq!(
+        cli(p, &["search", "design.json", "--validate"], false)["error"]["message"],
+        "Duplicate candidate"
+    );
+}
