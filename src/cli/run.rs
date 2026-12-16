@@ -4,15 +4,51 @@ use super::{
     inspect::events,
     io::{disk, encode, hash, load, save, stamp},
 };
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use simtick::{
     Error, Result,
-    analysis::{compare, summarize},
+    analysis::{Distribution, Metric, compare, summarize},
     backtest,
     experiment::{Design, Plan},
     generator::{Market, generate},
 };
 use std::{fs, path::Path};
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct RunSummary {
+    pub run_id: String,
+    pub question: String,
+    pub hypothesis: String,
+    pub primary: Metric,
+    // Design carries arbitrary strategy fields or scenario phase values.
+    pub change: Value,
+    pub paired_by: Pairing,
+    pub variant_minus_control: Distribution,
+    pub all_noise_zero: bool,
+    pub precision: String,
+    pub first_pairs: Vec<SeedDelta>,
+    pub warning_events: usize,
+    pub scope: String,
+    pub next: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Pairing {
+    AlignedBackgroundShocks,
+    SharedMarket,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct SeedDelta {
+    pub seed: u64,
+    pub delta: f64,
+}
+
+pub(super) fn load_summary(dir: &Path) -> Result<RunSummary> {
+    load(&dir.join("summary.json"))
+}
 
 fn shocks_are_aligned(control_market: &Market, variant_market: &Market) -> bool {
     control_market.frames.len() == variant_market.frames.len()
@@ -103,7 +139,7 @@ fn run_seed_pair(
     Ok((pair.overall.primary_delta, warning_count))
 }
 
-fn execute(mut archive: Archive<'_>, plan: &Plan, design: &Design) -> Result<Value> {
+fn execute(mut archive: Archive<'_>, plan: &Plan, design: &Design) -> Result<RunSummary> {
     let id = archive.manifest.run_id.clone();
     archive.record("plan.json", plan)?;
     archive.record("planning.json", &guidance::checklist(plan, None))?;
@@ -121,7 +157,7 @@ fn execute(mut archive: Archive<'_>, plan: &Plan, design: &Design) -> Result<Val
         .iter()
         .zip(&deltas)
         .take(8)
-        .map(|(seed, delta)| json!({"seed":seed,"delta":delta}))
+        .map(|(&seed, &delta)| SeedDelta { seed, delta })
         .collect();
     let noise = &plan.scenario.noise;
     let deterministic = noise.company == 0. && noise.market == 0. && noise.sector == 0.;
@@ -134,21 +170,38 @@ fn execute(mut archive: Archive<'_>, plan: &Plan, design: &Design) -> Result<Val
     } else {
         "Monte Carlo SE assumes independently sampled histories under a fixed model. It excludes model uncertainty and selection bias."
     };
-    let summary = json!({
-        "run_id":id,"question":plan.question,"hypothesis":plan.hypothesis,
-        "primary":plan.primary,"change":design.change,
-        "paired_by":if design.alternative.is_some() {"aligned_background_shocks"}else{"shared_market"},
-        "variant_minus_control":distribution,"all_noise_zero":deterministic,"precision":precision,"first_pairs":first_pairs,"warning_events":warning_count,
-        "scope":"Conditional on the synthetic model. Inspect the phase results, price floors and signal timing before interpreting.",
-        "next":[format!("inspect --run {id} --seed {}",plan.seeds[0]),format!("review --run {id}"),format!("verify --run {id}"),format!("replay --run {id}")]
-    });
-    archive.record("summary.json", &summary)?;
+    let summary = RunSummary {
+        run_id: id.clone(),
+        question: plan.question.clone(),
+        hypothesis: plan.hypothesis.clone(),
+        primary: plan.primary,
+        change: design.change.clone(),
+        paired_by: if design.alternative.is_some() {
+            Pairing::AlignedBackgroundShocks
+        } else {
+            Pairing::SharedMarket
+        },
+        variant_minus_control: distribution,
+        all_noise_zero: deterministic,
+        precision: precision.into(),
+        first_pairs,
+        warning_events: warning_count,
+        scope: "Conditional on the synthetic model. Inspect the phase results, price floors and signal timing before interpreting.".into(),
+        next: vec![
+            format!("inspect --run {id} --seed {}", plan.seeds[0]),
+            format!("review --run {id}"),
+            format!("verify --run {id}"),
+            format!("replay --run {id}"),
+        ],
+    };
+    // Preserve sorted JSON keys at every level for byte-identical replay.
+    archive.record("summary.json", &json!(summary))?;
     archive.record("review.json", &guidance::checklist(plan, Some(&id)))?;
     archive.finish()?;
     Ok(summary)
 }
 
-pub(super) fn run(project: &Path, plan: Plan) -> Result<Value> {
+pub(super) fn run(project: &Path, plan: Plan) -> Result<RunSummary> {
     let design = plan.validate()?;
     let id = stamp()?;
     let runs = project.join("runs");

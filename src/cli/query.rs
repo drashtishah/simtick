@@ -120,7 +120,7 @@ pub(super) fn status(project: &Path, run: Option<String>) -> Result<Value> {
     }
     let dir = locate(project, &id)?;
     let report = review::report(&dir, &id, false)?;
-    let mut summary: Value = load(&dir.join("summary.json"))?;
+    let mut summary = json!(super::run::load_summary(&dir)?);
     super::add_commands(&mut summary, project);
     let plan: Plan = load(&dir.join("plan.json"))?;
     Ok(

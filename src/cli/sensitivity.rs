@@ -47,18 +47,6 @@ fn demo() -> Result<Plan> {
     at_cost(plan, 0.)
 }
 
-fn launch(project: &Path, plan: Plan) -> Result<String> {
-    let summary = run(project, plan)?;
-    summary["run_id"].as_str().map(String::from).ok_or_else(|| {
-        Error::new(
-            "missing_run_id",
-            "run_id",
-            "Could not find the saved trial",
-            "Check history for the most recent run",
-        )
-    })
-}
-
 pub(super) fn sensitivity(project: &Path, run_id: Option<String>, cost_bps: f64) -> Result<Value> {
     let reuse_baseline = run_id.is_some();
     let baseline_id = match run_id {
@@ -67,7 +55,7 @@ pub(super) fn sensitivity(project: &Path, run_id: Option<String>, cost_bps: f64)
             let plan = demo()?;
             // Reject an invalid second fee without writing the first run.
             at_cost(plan.clone(), cost_bps)?;
-            launch(project, plan)?
+            run(project, plan)?.run_id
         }
     };
     let baseline_dir = locate(project, &baseline_id)?;
@@ -77,7 +65,7 @@ pub(super) fn sensitivity(project: &Path, run_id: Option<String>, cost_bps: f64)
     if reuse_baseline {
         super::run::replay(&baseline_dir, &baseline_id)?;
     }
-    let changed_fee_id = launch(project, changed_fee_plan)?;
+    let changed_fee_id = run(project, changed_fee_plan)?.run_id;
     let changed_fee_dir = locate(project, &changed_fee_id)?;
     let (_, changed_fee_manifest) = verify(&changed_fee_dir, &changed_fee_id)?;
     let mut baseline_effects = Vec::new();

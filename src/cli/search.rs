@@ -108,10 +108,8 @@ fn fresh_seeds(discovery_seeds: &[u64], holdout_count: usize) -> Result<Vec<u64>
     Ok(holdout_seeds)
 }
 
-fn entry(dir: &Path, plan: &Plan, summary: &Value) -> Result<Value> {
-    let run_id = summary["run_id"]
-        .as_str()
-        .ok_or_else(|| mismatch("summary.run_id"))?;
+fn entry(dir: &Path, plan: &Plan, summary: &run::RunSummary) -> Result<Value> {
+    let run_id = &summary.run_id;
     let run_dir = query::locate(dir, run_id)?;
     let file = run_dir.join("manifest.json");
     let manifest = fs::read(&file).map_err(|e| disk(&file, e))?;
@@ -127,9 +125,9 @@ fn entry(dir: &Path, plan: &Plan, summary: &Value) -> Result<Value> {
         .collect::<Result<_>>()?;
     let variant_mean = summarize(&variant_values)?.mean;
     Ok(
-        json!({"run_id":run_id,"manifest_sha256":hash(&manifest),"change":summary["change"],
-        "variant_mean":variant_mean,"variant_minus_control":summary["variant_minus_control"],
-        "warning_events":summary["warning_events"],"precision":summary["precision"]}),
+        json!({"run_id":run_id,"manifest_sha256":hash(&manifest),"change":summary.change,
+        "variant_mean":variant_mean,"variant_minus_control":summary.variant_minus_control,
+        "warning_events":summary.warning_events,"precision":summary.precision}),
     )
 }
 
@@ -165,7 +163,7 @@ fn verify_run_and_read_variant_mean(dir: &Path, row: &Value, expected_plan: &Pla
     if encode(&saved_plan)? != encode(expected_plan)? {
         return Err(mismatch("plan or summary"));
     }
-    let reconstructed_row = entry(dir, expected_plan, &load(&run_dir.join("summary.json"))?)?;
+    let reconstructed_row = entry(dir, expected_plan, &run::load_summary(&run_dir)?)?;
     if encode(&reconstructed_row)? != encode(row)? {
         return Err(mismatch("plan or summary"));
     }

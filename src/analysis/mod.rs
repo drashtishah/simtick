@@ -200,7 +200,7 @@ pub fn compare(
     })
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Distribution {
     pub count: usize,
     pub mean: f64,

@@ -204,7 +204,7 @@ impl Cli {
                 )
             }
             Command::Run { plan } => {
-                let mut out = run::run(p, io::input(&plan)?)?;
+                let mut out = json!(run::run(p, io::input(&plan)?)?);
                 add_commands(&mut out, p);
                 Ok(out)
             }
