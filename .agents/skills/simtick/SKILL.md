@@ -46,11 +46,11 @@ Use the [CLI walkthrough](../../../src/cli/README.md) for exact arguments. For t
 ```sh
 simtick inspect --run "$run_id" --seed 7 --month 7
 simtick logs --run "$run_id" --seed 7
-simtick verify --run "$run_id"
+simtick verify --run "$run_id" --regenerate
 simtick replay --run "$run_id"
 ```
 
-Reconcile prior holdings' return contributions less fees to the month's net return. For a cap, compare drifted `pre_weights` with post-trade `weights` at a scheduled reset. A stock can exceed the cap between decisions. Check warnings such as a valuation floor. Verification checks saved hashes. Replay recalculates using saved markets with the matching engine. Neither establishes economic realism.
+Reconcile prior holdings' return contributions less fees to the month's net return. For a cap, compare drifted `pre_weights` with post-trade `weights` at a scheduled reset. A stock can exceed the cap between decisions. Check warnings such as a valuation floor. Verification checks saved hashes. Adding `--regenerate` rebuilds both markets from the plan and seed where applicable. Replay recalculates on saved markets. Use the original build for byte-identical replay, including prompts. These checks cannot establish economic realism.
 
 Report [variant minus control](../../../src/analysis/README.md) in the measure's units, seed count, spread and Monte Carlo standard error when available. Explain that more draws can narrow sampling error while assumptions stay uncertain. Label exploratory searches and retest selected rules on fresh seeds. State the limitation most likely to change the answer. Keep conclusions within the fictional model and avoid investment advice.
 
@@ -63,6 +63,12 @@ Read the [Rust guide](../../../docs/decisions/0002-rust-and-agents.md) and use t
 Check Git status and recent history. Preserve unrelated edits. Pin existing behavior with a small known-answer test before moving code. Separate a refactor from a change in behavior so either can be reverted alone. Test a failure too. For public JSON changes check schemas, examples, errors and replay compatibility together.
 
 Run the [relevant tests](../../../tests/README.md), then `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` and `cargo test --locked` for Rust changes. Keep the runtime and analysis in Rust. Use the [independent Python checks](../../../verification/README.md) for affected arithmetic, property tests for invariants, targeted mutations to test detection and Lean for suitable exact identities. Distinguish a proof of a formula from verification of the implementation. Get a fresh review of each part, reproduce findings and fix consequential issues. Inspect the staged diff, exclude private data and run output, and keep each authorized Git checkpoint focused. Explain the change, checks, remaining uncertainty and how to undo it.
+
+## Check the research and the claim
+
+Use the [audit map](../../../docs/reviews/2026-12-16/README.md) and `simtick capabilities`. For each affected part, give a fresh reviewer the revision, question, code, relevant tests and cited methods. Use GPT-6.3 Astra when available. Verify the source page or equation, identify what is assumed locally, check dimensions, independently recalculate a known answer, and try an adverse case. Include script or proof changes in the review. Record the outcome in Git. A change to a formula calls for a test that fails with the old error and passes after the fix.
+
+Assign two independent perspectives for consequential findings. Start with the same blind evidence. Give the skeptic a concrete task such as constructing a null where the claimed effect must vanish, then perturb the cutoff or timing. Ask the demanding research director which single sentence can be published, which result contradicts a stronger claim and which control is missing. Keep criticism focused on evidence. Reviewers should give a seed, month, quantity, unit and a way to reproduce the result. Reconcile disagreements with an independent calculation. A persona label alone adds no evidence.
 
 ## Independent code review
 

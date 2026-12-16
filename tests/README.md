@@ -43,3 +43,13 @@ cargo mutants -f src/backtest/mod.rs -f src/analysis/mod.rs -f src/cli/sensitivi
 ## What a passing result means
 
 The checks exercise the stated assumptions. Another economic model may produce different results. See [the research notes](../docs/research/README.md) before interpreting a comparison.
+
+## Research audit mutations
+
+At [99826b9](https://github.com/drashtishah/simtick/commit/99826b9), run in a disposable clean copy because `--in-place` temporarily changes the sources.
+
+```sh
+cargo mutants --in-place -f src/numeric.rs -f src/backtest/rules.rs -F 'replace (\*|/|-|\+|\+=|<=|&&|!=) with .* in (Sum::add|product|resolve_cutoff)$' --no-shuffle --timeout 25 -C '--test=portfolio' -C '--test=experiment' -C '--test=audit'
+```
+
+Of 27 selected mutations, tests caught 25. Replacing `end += 1` by `end *= 1` timed out because a tie group could no longer advance. Replacing `start + 1` by `start * 1` survived. Starting at the leader adds a comparison of that finite positive score with itself, then advances to the same index, so the latter change is behaviorally equivalent. This is a targeted sample. [Four additional hand-injected faults](../docs/reviews/2026-12-16/verification.md) that escaped the original suite now fail [specific regression tests](audit.rs).
