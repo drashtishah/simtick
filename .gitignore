@@ -1,0 +1,5 @@
+/target/
+/.simtick/
+/mutants.out*/
+*.proptest-regressions
+__pycache__/
