@@ -85,3 +85,20 @@ fn old_summaries_need_no_invented_uncertainty() {
     assert!(result["summary"].get("precision").is_none());
     assert!(result["summary"]["variant_minus_control"]["sample_sd"].is_null());
 }
+
+#[test]
+fn previous_scenario_keeps_both_markets_and_uncertainty() {
+    let project = Path::new("tests/fixtures/0.2.1");
+    let id = "01797420463912304000-53518";
+    let proof = read(project, &["verify", "--run", id, "--regenerate"]);
+    assert_eq!(proof["regenerated_markets"], 4);
+    let summary = &read(project, &["status", "--run", id])["summary"];
+    assert_eq!(summary["paired_by"], "aligned_background_shocks");
+    let stats = &summary["variant_minus_control"];
+    assert_eq!(stats["count"], 2);
+    assert!(stats["mean"].as_f64().unwrap() < 0.0);
+    let sd = stats["sample_sd"].as_f64().unwrap();
+    let se = stats["monte_carlo_se"].as_f64().unwrap();
+    assert!(sd > 1e-7 && (se - sd / 2.0_f64.sqrt()).abs() < 1e-15);
+    assert_eq!(read(project, &["replay", "--run", id])["pairs"], 2);
+}
