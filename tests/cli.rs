@@ -266,3 +266,24 @@ fn cost_sensitivity_matches_the_reviewed_interaction_and_rejects_confounds() {
     );
     assert_eq!(error["error"]["code"], "requires_rule");
 }
+
+#[test]
+fn sensitivity_rejects_a_trial_where_the_fee_itself_is_the_treatment() {
+    let p = Project::new();
+    let mut plan = p.call(&["example", "cap"]);
+    plan["comparison"]["field"] = json!("cost_bps");
+    plan["comparison"]["variant"] = plan["control"].clone();
+    plan["comparison"]["variant"]["cost_bps"] = json!(15.);
+    let run = p.invoke(&["run", "-"], plan, true);
+    let id = run["run_id"].as_str().unwrap();
+    let error = p.invoke(
+        &["cost-sensitivity", "--run", id, "--cost-bps", "50"],
+        Value::Null,
+        false,
+    );
+    assert_eq!(error["error"]["code"], "invalid_cost_comparison");
+    assert_eq!(
+        p.call(&["history"])["attempts"].as_array().unwrap().len(),
+        1
+    );
+}
