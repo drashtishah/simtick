@@ -294,3 +294,23 @@ fn a_phase_cannot_report_total_loss_with_a_positive_close() {
         "analysis_precision"
     );
 }
+
+#[test]
+fn long_shared_history_can_precede_a_resolved_treatment() {
+    let mut s = plan().scenario;
+    s.noise.market = 0.;
+    s.noise.sector = 0.;
+    s.noise.company = 0.;
+    s.phases[0].months = 240;
+    s.phases[0].monthly_growth = 0.006;
+    let mut baseline = s.clone();
+    for phase in &mut baseline.phases {
+        phase.carbon_price = 0.;
+    }
+    let history = |scenario| run(&generate(scenario, 7).unwrap(), &Strategy::default()).unwrap();
+    let pair = compare(7, &s, Metric::NetReturn, &history(&baseline), &history(&s)).unwrap();
+    assert_eq!(pair.phases[0].primary_delta, 0.);
+    assert!((pair.overall.primary_delta + 675_000. / 42_000_000.).abs() < 1e-12);
+    assert_eq!(summarize(&[0.1; 3]).unwrap().mean, 0.1);
+    assert_eq!(summarize(&[1e200, -1e200, 3e-200]).unwrap().mean, 1e-200);
+}

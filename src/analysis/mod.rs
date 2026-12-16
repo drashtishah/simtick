@@ -154,8 +154,11 @@ pub fn compare(
         // Two enormous, nearly equal wealth paths can lose the entire contrast.
         if matches!(primary, Metric::NetReturn) {
             let scale = control.net_return.abs().max(variant.net_return.abs());
-            let resolution = 8.0 * f64::EPSILON * f64::from(end - start) * scale;
-            if resolution > TIE && primary_delta.abs() <= resolution {
+            let step = 8.0 * f64::EPSILON * scale;
+            let resolution = step * f64::from(end - start);
+            // Keep ordinary ties when the two quoted returns themselves
+            // resolve the tie tolerance, even over a long common history.
+            if (step > TIE || primary_delta.abs() > TIE) && primary_delta.abs() <= resolution {
                 return Err(precision_error(
                     start,
                     end,
@@ -226,9 +229,17 @@ pub fn summarize(deltas: &[f64]) -> Result<Distribution> {
     } else {
         None
     };
+    // Try the original scale first. Rescaling a very small surviving
+    // term alongside two huge opposite terms can round it away.
+    let total = sum(deltas.iter().copied());
+    let mean = if total.is_finite() {
+        total / n
+    } else {
+        sum(scaled()) / n * scale
+    };
     let mut d = Distribution {
         count: deltas.len(),
-        mean: sum(scaled()) / n * scale,
+        mean,
         sample_sd,
         monte_carlo_se: sample_sd.map(|sd| sd / n.sqrt()),
         min: f64::INFINITY,
@@ -251,5 +262,6 @@ pub fn summarize(deltas: &[f64]) -> Result<Distribution> {
     if !d.mean.is_finite() || sample_sd.is_some_and(|s| !s.is_finite()) {
         return Err(numeric_error());
     }
+    d.mean = d.mean.clamp(d.min, d.max);
     Ok(d)
 }
