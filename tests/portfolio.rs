@@ -310,3 +310,19 @@ fn full_switch_respects_the_turnover_bound() {
     assert_eq!(result.records[1].turnover, 1.);
     assert!(result.records[1].nav > 0.);
 }
+
+#[test]
+fn cutoff_ties_restore_raw_order_for_redistribution() {
+    let prices = [1., 1. + 4. * f64::EPSILON, 1. + 7. * f64::EPSILON];
+    let rule = Strategy {
+        top_k: Some(2),
+        cap: Some(0.5),
+        ..Default::default()
+    };
+    let row = &run(&history(&[&prices]), &rule).unwrap().records[0];
+    assert_eq!(row.reasons["S2"], "outside_top_k");
+    assert_eq!(row.reasons["S1"], "capped");
+    assert_eq!(row.reasons["S0"], "proportional");
+    assert_eq!(row.weights["S0"], 0.5);
+    assert_eq!(row.weights["S1"], 0.5);
+}
