@@ -2,17 +2,29 @@
 
 /// Neumaier's correction preserves low bits when a large term dominates.
 /// Callers must check for overflow in the result.
-pub(crate) fn sum(values: impl IntoIterator<Item = f64>) -> f64 {
-    let mut total = 0.0_f64;
-    let mut correction = 0.0;
-    for term in values {
-        let updated = total + term;
-        correction += if total.abs() >= term.abs() {
-            (total - updated) + term
+#[derive(Default)]
+pub(crate) struct Sum {
+    total: f64,
+    correction: f64,
+}
+
+impl Sum {
+    pub fn add(&mut self, term: f64) -> f64 {
+        let updated = self.total + term;
+        self.correction += if self.total.abs() >= term.abs() {
+            (self.total - updated) + term
         } else {
-            (term - updated) + total
+            (term - updated) + self.total
         };
-        total = updated;
+        self.total = updated;
+        self.total + self.correction
     }
-    total + correction
+}
+
+pub(crate) fn sum(values: impl IntoIterator<Item = f64>) -> f64 {
+    let mut acc = Sum::default();
+    for term in values {
+        acc.add(term);
+    }
+    acc.total + acc.correction
 }

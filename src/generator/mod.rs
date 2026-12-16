@@ -47,11 +47,19 @@ fn value(
     sector_shock: f64,
     company_shock: f64,
 ) -> Result<Stock> {
-    let carbon_cost = c.tonnes * frame.carbon_price * (1.0 - c.pass_through);
+    let bill = c.tonnes * frame.carbon_price;
+    let carbon_cost = bill * (1.0 - c.pass_through);
     let gross = revenue * c.margin;
     // Tiny cancellation residues can change eligibility. Compare at the scale
     // of the two annual flows, before dividing or multiplying by any multiple.
-    let tolerance = 8.0 * f64::EPSILON * gross.max(carbon_cost);
+    // Decimal pass-through is rounded on input. Half a step of that
+    // fraction acts on the entire bill. Zero and full recovery are exact.
+    let fraction_error = if c.pass_through > 0.0 && c.pass_through < 1.0 {
+        (c.pass_through.next_up() - c.pass_through) * 0.5
+    } else {
+        0.0
+    };
+    let tolerance = 8.0 * f64::EPSILON * gross.max(carbon_cost) + bill * fraction_error;
     let net = gross - carbon_cost;
     let earnings = if net.abs() <= tolerance { 0.0 } else { net };
     let valuation = earnings * c.pe;

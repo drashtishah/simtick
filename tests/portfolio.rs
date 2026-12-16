@@ -326,3 +326,10 @@ fn cutoff_ties_restore_raw_order_for_redistribution() {
     assert_eq!(row.weights["S0"], 0.5);
     assert_eq!(row.weights["S1"], 0.5);
 }
+
+#[test]
+fn a_large_uniform_portfolio_stays_fully_invested() {
+    let market = history(&[&vec![0.7; 10_000]]);
+    let book = run(&market, &Strategy::default()).unwrap();
+    assert!((book.records[0].weights["S0"] * 10_000. - 1.).abs() <= f64::EPSILON);
+}

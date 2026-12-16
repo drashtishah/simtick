@@ -1,5 +1,5 @@
 //! Rules only receive the current stock. There is no clock, file access or future frame.
-use crate::{Error, Result, generator::Stock};
+use crate::{Error, Result, generator::Stock, numeric::Sum};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -258,9 +258,10 @@ pub(super) fn decide(stocks: &[Stock], rule: &Strategy, month: u32) -> Result<De
 
     // Distribute the remaining budget proportionally. Fix the largest at
     // its cap first. Summing from the small end preserves tiny residuals.
-    let mut suffix = vec![0.0; ranked.len() + 1];
+    let mut acc = Sum::default();
+    let mut suffix = vec![0.0; ranked.len()];
     for i in (0..ranked.len()).rev() {
-        suffix[i] = ranked[i].1 + suffix[i + 1];
+        suffix[i] = acc.add(ranked[i].1);
     }
     if !suffix[0].is_finite() {
         return Err(invalid(
@@ -282,7 +283,7 @@ pub(super) fn decide(stocks: &[Stock], rule: &Strategy, month: u32) -> Result<De
             ));
         }
         let reason = if raw > cap {
-            budget -= cap;
+            budget = (-(i as f64 + 1.0)).mul_add(cap, 1.0);
             scale = None;
             "capped"
         } else {

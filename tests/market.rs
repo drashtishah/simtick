@@ -177,6 +177,15 @@ fn break_even_cannot_create_a_positive_holding() {
         r#"{"weighting":{"score":{"div":["earnings","revenue"]}},"cap":0.5,"cost_bps":0}"#,
     )
     .unwrap();
+    // A high pass-through fraction magnifies its decimal input error.
+    s.companies[0].tonnes = 800_000.;
+    s.companies[0].pass_through = 0.9875;
+    s.phases[0].carbon_price = 50.;
+    let m = generate(&s, 7).unwrap();
+    assert_eq!(m.frames[1].stocks[0].earnings, 0.);
+    assert!(run(&m, &rule).is_err());
+    s.companies[0].tonnes = 1000.;
+    s.companies[0].pass_through = 0.8;
     for (rate, profit) in [(2500., 0.), (2499.99, 2.), (2500.01, -2.)] {
         s.phases[0].carbon_price = rate;
         let market = generate(&s, 7).unwrap();
