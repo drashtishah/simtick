@@ -5,6 +5,7 @@ mod examples;
 mod export;
 mod guidance;
 mod history;
+mod ids;
 mod inspect;
 mod io;
 mod lineage;
@@ -16,6 +17,7 @@ mod sensitivity;
 
 use clap::{Parser, Subcommand};
 use examples::Example;
+use ids::{RunId, SearchId};
 use serde_json::{Value, json};
 use simtick::{Error, Result, experiment::Plan};
 use std::path::PathBuf;
@@ -198,7 +200,7 @@ fn add_commands(summary: &mut Value, project: &std::path::Path) {
 impl Cli {
     pub fn execute(self) -> Result<Vec<u8>> {
         let p = &self.project;
-        let locate = |id: &str| query::locate(p, id);
+        let locate = |id: &RunId| query::locate(p, id);
         let value = match self.command {
             Command::Capabilities => Ok(guidance::capabilities()),
             Command::Example { example } => Ok(json!(examples::example(example)?)),
@@ -213,7 +215,7 @@ impl Cli {
             }
             Command::Search {
                 verify: Some(id), ..
-            } => search::verify(p, &id),
+            } => search::verify(p, &SearchId::try_from(id)?),
             Command::Search {
                 file: Some(file),
                 validate,
@@ -240,12 +242,14 @@ impl Cli {
                 Ok(out)
             }
             Command::CostSensitivity { run, cost_bps } => {
-                sensitivity::sensitivity(p, run, cost_bps)
+                sensitivity::sensitivity(p, run.map(RunId::try_from).transpose()?, cost_bps)
             }
             Command::Reproduce { run_id, from } => {
-                lineage::reproduce(p, from.as_deref().unwrap_or(p), &run_id)
+                lineage::reproduce(p, from.as_deref().unwrap_or(p), &RunId::try_from(run_id)?)
             }
             Command::Compare { left, right, from } => {
+                let left = RunId::try_from(left)?;
+                let right = RunId::try_from(right)?;
                 let (report, _) = compare::compare_runs(
                     &query::locate(from.as_deref().unwrap_or(p), &left)?,
                     &left,
@@ -254,18 +258,25 @@ impl Cli {
                 )?;
                 Ok(json!(report))
             }
-            Command::Archive { run_id, to } => export::archive_run(p, &run_id, to.as_deref()),
-            Command::Status { run } => query::status(p, run),
+            Command::Archive { run_id, to } => {
+                export::archive_run(p, &RunId::try_from(run_id)?, to.as_deref())
+            }
+            Command::Status { run } => query::status(p, run.map(RunId::try_from).transpose()?),
             Command::History { details: true } => history::details(p),
             Command::History { details: false } => query::history(p),
             Command::Inspect { run, seed, month } => {
+                let run = RunId::try_from(run)?;
                 let dir = locate(&run)?;
                 let prefix = format!("{seed}/");
                 archive::verify_selected(&dir, &run, |name| name.starts_with(&prefix))?;
                 inspect::inspect(&dir, seed, month)
             }
-            Command::Logs { run, filter } => query::logs(&locate(&run)?, &run, filter),
+            Command::Logs { run, filter } => {
+                let run = RunId::try_from(run)?;
+                query::logs(&locate(&run)?, &run, filter)
+            }
             Command::Verify { run, regenerate } => {
+                let run = RunId::try_from(run)?;
                 let (plan, manifest) = archive::verify(&locate(&run)?, &run)?;
                 let count = if regenerate {
                     Some(run::regenerate(&plan, &manifest)?)
@@ -278,12 +289,18 @@ impl Cli {
                     "regenerated_markets":count}),
                 )
             }
-            Command::Replay { run } => run::replay(&locate(&run)?, &run),
+            Command::Replay { run } => {
+                let run = RunId::try_from(run)?;
+                run::replay(&locate(&run)?, &run)
+            }
             Command::Review {
                 run: Some(id),
                 blind,
                 ..
-            } => review::report(&locate(&id)?, &id, blind),
+            } => {
+                let id = RunId::try_from(id)?;
+                review::report(&locate(&id)?, &id, blind)
+            }
             Command::Review {
                 plan: Some(path), ..
             } => {
@@ -297,7 +314,10 @@ impl Cli {
                 "Missing input",
                 "Use --plan PLAN or --run ID",
             )),
-            Command::Answer { run, file } => review::answer(&locate(&run)?, &run, &file),
+            Command::Answer { run, file } => {
+                let run = RunId::try_from(run)?;
+                review::answer(&locate(&run)?, &run, &file)
+            }
         }?;
         io::line(&value)
     }

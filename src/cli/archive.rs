@@ -1,4 +1,5 @@
 //! An allowlist of files covers each experiment. Reviews can grow separately.
+use super::ids::RunId;
 use super::io::{disk, encode, hash, save};
 use super::lineage;
 use serde::{
@@ -42,7 +43,7 @@ impl Build {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Manifest {
-    pub run_id: String,
+    pub run_id: RunId,
     pub engine: String,
     pub generator: String,
     pub build: Option<Build>,
@@ -113,12 +114,12 @@ fn mismatch(file: &str) -> Error {
 }
 
 impl<'a> Archive<'a> {
-    pub fn new(dir: &'a Path, id: &str, replay: bool) -> Self {
+    pub fn new(dir: &'a Path, id: &RunId, replay: bool) -> Self {
         Self {
             dir,
             replay,
             manifest: Manifest {
-                run_id: id.into(),
+                run_id: id.clone(),
                 engine: ENGINE.into(),
                 generator: GENERATOR.into(),
                 build: Some(Build::current()),
@@ -159,7 +160,7 @@ pub(super) fn supported_build(engine: &str, generator: &str, build: Option<&Buil
     }
 }
 
-pub(super) fn verify(dir: &Path, id: &str) -> Result<(Plan, Manifest)> {
+pub(super) fn verify(dir: &Path, id: &RunId) -> Result<(Plan, Manifest)> {
     verify_selected(dir, id, |_| true)
 }
 
@@ -167,11 +168,11 @@ pub(super) fn verify(dir: &Path, id: &str) -> Result<(Plan, Manifest)> {
 /// the files that supply the result, without reading unrelated market paths.
 pub(super) fn verify_selected(
     dir: &Path,
-    id: &str,
+    id: &RunId,
     include: impl Fn(&str) -> bool,
 ) -> Result<(Plan, Manifest)> {
     let mut manifest = read_manifest(&dir.join("manifest.json"))?;
-    if manifest.run_id != id
+    if manifest.run_id != *id
         || !supported_build(
             &manifest.engine,
             &manifest.generator,

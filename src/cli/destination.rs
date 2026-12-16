@@ -1,5 +1,5 @@
 //! Check a destination before any write can nest a new project in an older run.
-use super::{io::disk, query};
+use super::{ids, io::disk};
 use simtick::{Error, Result};
 use std::path::{Path, PathBuf};
 
@@ -36,7 +36,7 @@ pub(super) fn resolve(destination: &Path) -> Result<PathBuf> {
         let named_run = p.parent().is_some_and(|parent| parent.ends_with("runs"))
             && p.file_name()
                 .and_then(|s| s.to_str())
-                .is_some_and(query::valid);
+                .is_some_and(ids::valid);
         // Canonicalizing a linked runs directory can erase the runs/ID prefix.
         named_run || (p.join("manifest.json").is_file() && p.join("plan.json").is_file())
     });

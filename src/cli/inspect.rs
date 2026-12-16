@@ -1,4 +1,5 @@
 //! Reconstruct a close from saved evidence without rerunning the generator.
+use super::ids::RunId;
 use super::io::load;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -166,7 +167,7 @@ fn close<'a>(market: &'a Market, backtest: &'a Backtest, month: u32) -> Result<C
 
 /// Called with a freshly generated path whose records match the market frames.
 pub(super) fn events(
-    id: &str,
+    id: &RunId,
     seed: u64,
     arm: &str,
     market: &Market,
@@ -247,7 +248,13 @@ mod tests {
         );
         assert!((last.net_return - 0.33).abs() < 1e-12);
         assert!(close(&market, &path, 3).is_err());
-        let log = events("test", 1, "control", &market, &path);
+        let log = events(
+            &"00000000000000000001-1".to_owned().try_into().unwrap(),
+            1,
+            "control",
+            &market,
+            &path,
+        );
         assert_eq!(log[0]["event"], "initial");
         assert_eq!(log[1]["event"], "hold");
         assert_eq!(log[2]["event"], "rebalance");

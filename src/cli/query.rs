@@ -1,3 +1,4 @@
+use super::ids::{RunId, SearchId};
 use super::{
     io::{disk, load, parse},
     review,
@@ -12,19 +13,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub(super) fn valid(id: &str) -> bool {
-    id.split_once('-').is_some_and(|(t, p)| {
-        t.len() == 20 && !p.is_empty() && t.bytes().chain(p.bytes()).all(|x| x.is_ascii_digit())
-    })
-}
-
-pub(super) fn locate(project: &Path, id: &str) -> Result<PathBuf> {
+pub(super) fn locate(project: &Path, id: &RunId) -> Result<PathBuf> {
     let path = project.join("runs").join(id);
-    if !valid(id) || !path.join("manifest.json").is_file() {
+    if !path.join("manifest.json").is_file() {
         return Err(Error::new(
             "unknown_run",
             "run",
-            id,
+            id.to_string(),
             "Use history to find a completed run ID under this --project",
         ));
     }
@@ -39,7 +34,7 @@ pub(super) struct Index {
 
 #[derive(Serialize)]
 pub(super) struct Attempt {
-    pub run_id: String,
+    pub run_id: RunId,
     pub status: AttemptStatus,
     path: String,
 }
@@ -53,7 +48,7 @@ pub(super) enum AttemptStatus {
 
 #[derive(Serialize)]
 pub(super) struct Search {
-    pub search_id: String,
+    pub search_id: SearchId,
     project: PathBuf,
     pub result_saved: bool,
     next_argv: Vec<Vec<String>>,
@@ -76,10 +71,12 @@ pub(super) fn index(project: &Path) -> Result<Index> {
         for f in fs::read_dir(&path).map_err(|e| disk(&path, e))? {
             let name = f.map_err(|e| disk(&path, e))?.file_name();
             let id = name.to_string_lossy();
-            if valid(&id) && path.join(id.as_ref()).join(marker).is_file() {
+            if let Ok(id) = RunId::try_from(id.into_owned())
+                && path.join(&id).join(marker).is_file()
+            {
                 entries.push(Attempt {
                     path: format!("{folder}/{id}"),
-                    run_id: id.into_owned(),
+                    run_id: id,
                     status,
                 });
             }
@@ -94,7 +91,7 @@ pub(super) fn index(project: &Path) -> Result<Index> {
             if let Some(id) = path
                 .file_name()
                 .and_then(|name| name.to_str())
-                .filter(|id| valid(id))
+                .and_then(|id| SearchId::try_from(id.to_owned()).ok())
                 && path.is_dir()
             {
                 let result_saved = path.join("result.json").is_file();
@@ -105,12 +102,12 @@ pub(super) fn index(project: &Path) -> Result<Index> {
                     target.display().to_string(),
                 ];
                 if result_saved {
-                    next.extend(["search".into(), "--verify".into(), id.to_owned()]);
+                    next.extend(["search".into(), "--verify".into(), id.to_string()]);
                 } else {
                     next.push("history".into());
                 }
                 searches.push(Search {
-                    search_id: id.to_owned(),
+                    search_id: id,
                     project: path,
                     result_saved,
                     next_argv: vec![next],
@@ -128,7 +125,7 @@ pub(super) fn index(project: &Path) -> Result<Index> {
 // Retain additional diagnostic fields written by other versions.
 #[derive(Deserialize, Serialize)]
 pub(super) struct Failure {
-    run_id: String,
+    run_id: RunId,
     event: String,
     severity: String,
     error: Diagnostic,
@@ -147,7 +144,7 @@ struct Diagnostic {
     extra: serde_json::Map<String, Value>,
 }
 
-pub(super) fn failure(dir: &Path, id: &str) -> Result<Failure> {
+pub(super) fn failure(dir: &Path, id: &RunId) -> Result<Failure> {
     // Keep malformed JSON distinct from a well-formed but inconsistent record.
     let raw: Value = load(&dir.join("failure.json"))?;
     let mismatch = || {
@@ -160,7 +157,7 @@ pub(super) fn failure(dir: &Path, id: &str) -> Result<Failure> {
     };
     let record: Failure = serde_json::from_value(raw).map_err(|_| mismatch())?;
     let e = &record.error;
-    if record.run_id != id
+    if record.run_id != *id
         || record.event != "failure"
         || record.severity != "error"
         || [&e.code, &e.field, &e.message, &e.hint]
@@ -183,7 +180,7 @@ enum Status {
         next: &'static str,
     },
     Failed {
-        run_id: String,
+        run_id: RunId,
         failure: Box<Failure>,
         path: PathBuf,
         next: &'static str,
@@ -193,7 +190,7 @@ enum Status {
 
 #[derive(Serialize)]
 struct Completed {
-    run_id: String,
+    run_id: RunId,
     summary: Value,
     control: simtick::backtest::Strategy,
     unanswered: Vec<String>,
@@ -216,11 +213,11 @@ struct Paths {
     reproduction: Option<&'static str>,
 }
 
-pub(super) fn status(project: &Path, run: Option<String>) -> Result<Value> {
+pub(super) fn status(project: &Path, run: Option<RunId>) -> Result<Value> {
     Ok(json!(read_status(project, run)?))
 }
 
-fn read_status(project: &Path, run: Option<String>) -> Result<Status> {
+fn read_status(project: &Path, run: Option<RunId>) -> Result<Status> {
     let id = if let Some(id) = run {
         id
     } else {
@@ -240,16 +237,14 @@ fn read_status(project: &Path, run: Option<String>) -> Result<Status> {
             }
         }
     };
-    if valid(&id) {
-        let failed = project.join("failures").join(&id);
-        if failed.join("failure.json").is_file() {
-            return Ok(Status::Failed {
-                failure: Box::new(failure(&failed, &id)?),
-                run_id: id,
-                path: failed,
-                next: "Inspect failure.json and revise plan.json in a new file",
-            });
-        }
+    let failed = project.join("failures").join(&id);
+    if failed.join("failure.json").is_file() {
+        return Ok(Status::Failed {
+            failure: Box::new(failure(&failed, &id)?),
+            run_id: id,
+            path: failed,
+            next: "Inspect failure.json and revise plan.json in a new file",
+        });
     }
     let dir = locate(project, &id)?;
     let (report, manifest) = review::checked_report(&dir, &id, false)?;
@@ -292,7 +287,7 @@ pub(super) struct Filter {
     offset: usize,
 }
 
-pub(super) fn logs(dir: &Path, id: &str, filter: Filter) -> Result<Value> {
+pub(super) fn logs(dir: &Path, id: &RunId, filter: Filter) -> Result<Value> {
     let (plan, _) = super::archive::verify_selected(dir, id, |name| {
         name.ends_with("events.jsonl")
             && filter

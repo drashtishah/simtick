@@ -1,4 +1,5 @@
 //! Repeat a controlled rule comparison at a second fee, keeping the seed pairs intact.
+use super::ids::RunId;
 use super::{
     archive::verify,
     examples::{Example, example},
@@ -47,7 +48,7 @@ fn demo() -> Result<Plan> {
     at_cost(plan, 0.)
 }
 
-pub(super) fn sensitivity(project: &Path, run_id: Option<String>, cost_bps: f64) -> Result<Value> {
+pub(super) fn sensitivity(project: &Path, run_id: Option<RunId>, cost_bps: f64) -> Result<Value> {
     let reuse_baseline = run_id.is_some();
     let baseline_id = match run_id {
         Some(baseline_id) => baseline_id,

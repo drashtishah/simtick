@@ -464,3 +464,27 @@ fn rule_names_match_the_schema_and_preserve_default_settings() {
             .is_empty()
     );
 }
+
+#[test]
+fn id_errors_distinguish_bad_text_from_a_missing_run_or_search() {
+    let p = Project::new();
+    for text in ["../outside", "00000000000000000010-2/.."] {
+        let run = p.invoke(&["verify", "--run", text], Value::Null, false);
+        assert_eq!(run["error"]["code"], "unknown_run");
+        assert_eq!(run["error"]["field"], "run");
+        let search = p.invoke(&["search", "--verify", text], Value::Null, false);
+        assert_eq!(search["error"]["code"], "evidence_mismatch");
+        assert_eq!(search["error"]["field"], "search_id");
+    }
+    // The two strings share a format. A real ID still has to exist under
+    // the right project directory for the requested operation.
+    let run = p.start("cap");
+    let id = run["run_id"].as_str().unwrap();
+    let missing = p.invoke(&["search", "--verify", id], Value::Null, false);
+    assert_eq!(missing["error"]["code"], "io");
+    let search = "00000000000000000011-2";
+    fs::create_dir_all(p.0.path().join("searches").join(search)).unwrap();
+    let missing = p.invoke(&["status", "--run", search], Value::Null, false);
+    assert_eq!(missing["error"]["code"], "unknown_run");
+    assert_eq!(p.call(&["verify", "--run", id])["verified"], true);
+}

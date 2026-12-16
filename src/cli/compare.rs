@@ -1,4 +1,5 @@
 //! Compare verified saved observations without replaying either engine.
+use super::ids::RunId;
 use super::{
     archive::{Build, Manifest, verify},
     io::load,
@@ -15,7 +16,7 @@ use std::{collections::BTreeSet, path::Path};
 
 #[derive(Serialize)]
 struct ComparedRun {
-    run_id: String,
+    run_id: RunId,
     engine: String,
     generator: String,
     primary: Metric,
@@ -112,9 +113,9 @@ fn describe(dir: &Path, plan: &Plan, manifest: &Manifest) -> Result<ComparedRun>
 // snapshot with its record before publishing the new run.
 pub(super) fn compare_runs(
     left_dir: &Path,
-    left: &str,
+    left: &RunId,
     right_dir: &Path,
-    right: &str,
+    right: &RunId,
 ) -> Result<(Report, Manifest)> {
     let (a, ma) = verify(left_dir, left)?;
     let (b, mb) = verify(right_dir, right)?;

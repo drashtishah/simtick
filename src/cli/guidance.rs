@@ -1,4 +1,5 @@
 //! Machine-readable hints for planning a trial and challenging its result.
+use super::ids::RunId;
 use serde_json::{Value, json};
 use simtick::{
     analysis::Metric,
@@ -73,7 +74,7 @@ fn prompt(id: &str, question: &str, evidence: &str) -> Value {
     json!({"id":id, "question":question, "evidence":evidence})
 }
 
-pub(super) fn checklist(plan: &Plan, run_id: Option<&str>) -> Value {
+pub(super) fn checklist(plan: &Plan, run_id: Option<&RunId>) -> Value {
     let (metric, calculation) = match plan.primary {
         Metric::NetReturn => (
             "net_return",
@@ -255,8 +256,11 @@ mod tests {
             values: vec![0.; plan.scenario.phases.len()],
         };
         plan.validate().unwrap();
-        let after = checklist(&plan, Some("demo")).to_string();
+        let id = RunId::try_from("00000000000000000001-1".to_owned()).unwrap();
+        let after = checklist(&plan, Some(&id)).to_string();
         assert!(after.contains("fees") && after.contains("carbon_price"));
-        assert!(after.contains("replay --run demo") && !after.contains("cap feasibility"));
+        assert!(
+            after.contains(&format!("replay --run {id}")) && !after.contains("cap feasibility")
+        );
     }
 }

@@ -1,8 +1,9 @@
 //! Copy a completed run to another local project. Only a manifest marks completion.
+use super::ids::RunId;
 use super::{
     archive,
     io::{disk, hash},
-    query, review,
+    review,
 };
 use serde_json::{Value, json};
 use simtick::{Error, Result};
@@ -37,7 +38,7 @@ fn entries(dir: &Path) -> Result<Vec<fs::DirEntry>> {
 
 // Inspect file types before any verifier opens evidence. The only subdirectories
 // in the run format are seed numbers and the optional answer history.
-fn snapshot(dir: &Path, id: &str) -> Result<BTreeMap<PathBuf, String>> {
+fn snapshot(dir: &Path, id: &RunId) -> Result<BTreeMap<PathBuf, String>> {
     let mut files = vec![];
     for item in entries(dir)? {
         let name = PathBuf::from(item.file_name());
@@ -137,11 +138,10 @@ fn prepare(project: &Path, destination: &Path) -> Result<PathBuf> {
     Ok(root)
 }
 
-pub(super) fn archive_run(project: &Path, id: &str, destination: Option<&Path>) -> Result<Value> {
+pub(super) fn archive_run(project: &Path, id: &RunId, destination: Option<&Path>) -> Result<Value> {
     let runs = project.join("runs");
     let source = runs.join(id);
-    if !query::valid(id)
-        || !runs.symlink_metadata().is_ok_and(|m| m.is_dir())
+    if !runs.symlink_metadata().is_ok_and(|m| m.is_dir())
         || !source.symlink_metadata().is_ok_and(|m| m.is_dir())
         || !source
             .join("manifest.json")
@@ -151,7 +151,7 @@ pub(super) fn archive_run(project: &Path, id: &str, destination: Option<&Path>) 
         return Err(Error::new(
             "unknown_run",
             "run",
-            id,
+            id.to_string(),
             "Choose a completed run with real directories and a regular manifest",
         ));
     }
@@ -188,7 +188,7 @@ pub(super) fn archive_run(project: &Path, id: &str, destination: Option<&Path>) 
         if snapshot(&stage, id)? != sums || snapshot(&source, id)? != sums {
             return Err(Error::new(
                 "archive_changed",
-                id,
+                id.to_string(),
                 "Run changed during copy",
                 "Wait for pending answers to finish and retry",
             ));

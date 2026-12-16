@@ -1,5 +1,6 @@
 //! Append-only findings. A review never changes the numerical artifacts.
 use super::archive::{Manifest, verify};
+use super::ids::RunId;
 use super::io::{disk, input, load, save, stamp};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -58,7 +59,7 @@ fn check(answer: &Answer, review: &Value, manifest: &Manifest) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn report(dir: &Path, id: &str, blind: bool) -> Result<Value> {
+pub(super) fn report(dir: &Path, id: &RunId, blind: bool) -> Result<Value> {
     let (report, manifest) = checked_report(dir, id, blind)?;
     let review = report.review;
     Ok(
@@ -76,7 +77,7 @@ pub(super) struct CheckedReport {
 
 pub(super) fn checked_report(
     dir: &Path,
-    id: &str,
+    id: &RunId,
     blind: bool,
 ) -> Result<(CheckedReport, Manifest)> {
     let mut answers: Vec<Answer> = vec![];
@@ -127,7 +128,7 @@ pub(super) fn checked_report(
     ))
 }
 
-pub(super) fn answer(dir: &Path, id: &str, file: &Path) -> Result<Value> {
+pub(super) fn answer(dir: &Path, id: &RunId, file: &Path) -> Result<Value> {
     let (_, manifest) = verify(dir, id)?;
     let review = load(&dir.join("review.json"))?;
     let a: Answer = input(file)?;

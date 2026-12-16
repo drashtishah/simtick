@@ -1,5 +1,6 @@
 //! Store a declared rule search and reconstruct the decision from its evidence.
 mod design;
+use super::ids::{RunId, SearchId};
 pub(super) use design::{Prefer, Search, demo};
 
 use super::{
@@ -20,7 +21,7 @@ use std::{collections::BTreeSet, fs, path::Path};
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct SearchEntry {
-    run_id: String,
+    run_id: RunId,
     manifest_sha256: String,
     change: Value,
     variant_mean: f64,
@@ -32,7 +33,7 @@ pub(super) struct SearchEntry {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Selection {
-    search_id: String,
+    search_id: SearchId,
     design_sha256: String,
     prefer: Prefer,
     discovery: Vec<SearchEntry>,
@@ -43,7 +44,7 @@ struct Selection {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct SearchReport {
-    search_id: String,
+    search_id: SearchId,
     selection_sha256: String,
     pub primary: Metric,
     pub prefer: Prefer,
@@ -86,7 +87,7 @@ impl Search {
                 json!({"valid":true,"stage":"static","candidates":candidate_count,"discovery_paths_per_candidate":self.plan.seeds.len(),"holdout_paths":self.holdout_count,"resolved":self}),
             );
         }
-        let id = stamp()?;
+        let id = SearchId::try_from(stamp()?)?;
         let root = project.join("searches");
         fs::create_dir_all(&root).map_err(|e| disk(&root, e))?;
         let dir = root.join(&id);
@@ -103,7 +104,7 @@ impl Search {
             "verify":["simtick","--project",project,"search","--verify",id]}))
     }
 
-    fn execute(&self, dir: &Path, id: &str) -> Result<SearchReport> {
+    fn execute(&self, dir: &Path, id: &SearchId) -> Result<SearchReport> {
         save(&dir.join("design.json"), self)?;
         let mut discovery_rows = Vec::new();
         let mut discovery_means = Vec::new();
@@ -129,7 +130,7 @@ impl Search {
 
     fn selection(
         &self,
-        id: &str,
+        id: &SearchId,
         discovery: Vec<SearchEntry>,
         selected_index: usize,
         holdout_plan: Plan,
@@ -193,7 +194,7 @@ fn entry(dir: &Path, plan: &Plan, summary: run::RunSummary) -> Result<SearchEntr
     })
 }
 
-fn mismatch(field: &str) -> Error {
+pub(super) fn mismatch(field: &str) -> Error {
     Error::new(
         "evidence_mismatch",
         field,
@@ -242,7 +243,7 @@ fn verify_run_and_read_variant_mean(
     Ok(reconstructed_row.variant_mean)
 }
 
-pub(super) fn verify(project: &Path, id: &str) -> Result<Value> {
+pub(super) fn verify(project: &Path, id: &SearchId) -> Result<Value> {
     let checked = checked_result(project, id)?;
     Ok(
         json!({"verified":true,"search_id":id,"selected_index":checked.report.selected_index,
@@ -256,10 +257,7 @@ pub(super) struct CheckedSearch {
     replayed_runs: usize,
 }
 
-pub(super) fn checked_result(project: &Path, id: &str) -> Result<CheckedSearch> {
-    if !query::valid(id) {
-        return Err(mismatch("search_id"));
-    }
+pub(super) fn checked_result(project: &Path, id: &SearchId) -> Result<CheckedSearch> {
     let dir = project.join("searches").join(id);
     let read = |file: &str| fs::read(dir.join(file)).map_err(|e| disk(&dir.join(file), e));
     let design_bytes = read("design.json")?;

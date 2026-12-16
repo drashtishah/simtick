@@ -1,4 +1,5 @@
 //! Repeat a saved plan in this build. Keep the source immutable and the child portable.
+use super::ids::RunId;
 use super::{
     archive::{self, Archive},
     compare::{self, Difference},
@@ -15,8 +16,8 @@ pub(super) const FILE: &str = "reproduction.json";
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Reproduction {
-    run_id: String,
-    source_run_id: String,
+    run_id: RunId,
+    source_run_id: RunId,
     source_engine: String,
     source_generator: String,
     source_build: Option<archive::Build>,
@@ -38,12 +39,11 @@ fn mismatch() -> Error {
 }
 
 // Validate the local record without requiring the source to remain on this machine.
-pub(super) fn decode(bytes: &[u8], id: &str) -> Result<Reproduction> {
+pub(super) fn decode(bytes: &[u8], id: &RunId) -> Result<Reproduction> {
     let record: Reproduction = parse(bytes).map_err(|_| mismatch())?;
     let digest = |s: &str| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
-    if record.run_id != id
-        || !query::valid(&record.source_run_id)
-        || record.source_run_id == id
+    if record.run_id != *id
+        || record.source_run_id == *id
         || !archive::supported_build(
             &record.source_engine,
             &record.source_generator,
@@ -68,7 +68,7 @@ fn manifest_digest(dir: &Path) -> Result<String> {
     Ok(hash(&fs::read(&path).map_err(|e| disk(&path, e))?))
 }
 
-pub(super) fn reproduce(project: &Path, from: &Path, source_id: &str) -> Result<Value> {
+pub(super) fn reproduce(project: &Path, from: &Path, source_id: &RunId) -> Result<Value> {
     let source = query::locate(from, source_id)?;
     let digest = manifest_digest(&source)?;
     let (plan, original) = archive::verify(&source, source_id)?;
@@ -85,8 +85,8 @@ pub(super) fn reproduce(project: &Path, from: &Path, source_id: &str) -> Result<
             ));
         }
         let record = Reproduction {
-            run_id: id.into(),
-            source_run_id: source_id.into(),
+            run_id: id.clone(),
+            source_run_id: source_id.clone(),
             source_engine: original.engine,
             source_generator: original.generator,
             source_build: original.build,

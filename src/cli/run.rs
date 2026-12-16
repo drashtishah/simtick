@@ -1,3 +1,4 @@
+use super::ids::RunId;
 use super::{
     archive::{Archive, Manifest, verify},
     guidance,
@@ -17,7 +18,7 @@ use std::{fs, path::Path};
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct RunSummary {
-    pub run_id: String,
+    pub run_id: RunId,
     pub question: String,
     pub hypothesis: String,
     pub primary: Metric,
@@ -49,9 +50,9 @@ pub(super) struct SeedDelta {
     pub delta: f64,
 }
 
-pub(super) fn load_summary(dir: &Path, id: &str, plan: &Plan) -> Result<RunSummary> {
+pub(super) fn load_summary(dir: &Path, id: &RunId, plan: &Plan) -> Result<RunSummary> {
     let summary: RunSummary = load(&dir.join("summary.json"))?;
-    if summary.run_id != id
+    if summary.run_id != *id
         || summary.variant_minus_control.count != plan.seeds.len()
         || summary.primary != plan.primary
         || summary.question != plan.question
@@ -227,10 +228,10 @@ pub(super) fn run(project: &Path, plan: Plan) -> Result<RunSummary> {
 pub(super) fn publish<T>(
     project: &Path,
     plan: Plan,
-    before_publish: impl FnOnce(&Path, &str) -> Result<T>,
+    before_publish: impl FnOnce(&Path, &RunId) -> Result<T>,
 ) -> Result<(RunSummary, T)> {
     let design = plan.validate()?;
-    let id = stamp()?;
+    let id = RunId::try_from(stamp()?)?;
     let runs = project.join("runs");
     fs::create_dir_all(&runs).map_err(|e| disk(&runs, e))?;
     let tmp = runs.join(format!(".pending-{id}"));
@@ -262,7 +263,7 @@ pub(super) fn publish<T>(
     result
 }
 
-pub(super) fn replay(dir: &Path, id: &str) -> Result<Value> {
+pub(super) fn replay(dir: &Path, id: &RunId) -> Result<Value> {
     let (plan, manifest) = verify(dir, id)?;
     execute(Archive::new(dir, id, true), &plan, &plan.validate()?).map_err(|mut e| {
         if super::archive::require_current(&manifest).is_err() {
