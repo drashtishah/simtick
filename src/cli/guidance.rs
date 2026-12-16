@@ -17,6 +17,7 @@ pub(super) fn capabilities() -> Value {
             "capabilities", "example [cap|carbon|custom|lag]", "schema [--scenario|--search]", "generate [SCENARIO] --seed S [--month M | --full]", "validate PLAN",
             "search --example", "search FILE [--validate]", "search --verify SEARCH_ID",
             "review --plan PLAN", "run PLAN", "status [--run ID]", "history", "cost-sensitivity [--run ID] [--cost-bps BPS]",
+            "compare LEFT RIGHT [--from DIR]",
             "review --run ID [--blind]", "inspect --run ID --seed S [--month M]",
             "logs --run ID [--seed S] [--month M] [--event E] [--severity L] [--limit N] [--offset N]",
             "verify --run ID [--regenerate]", "replay --run ID", "answer --run ID FILE"

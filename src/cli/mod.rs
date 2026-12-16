@@ -1,4 +1,5 @@
 mod archive;
+mod compare;
 mod examples;
 mod guidance;
 mod inspect;
@@ -89,6 +90,14 @@ enum Command {
         /// Second one-way trading cost in basis points.
         #[arg(long, default_value_t = 25.0)]
         cost_bps: f64,
+    },
+    /// Compare two saved runs. Differences use right minus left on the same seeds.
+    Compare {
+        left: String,
+        right: String,
+        /// Read the left run from a different project, such as an archive.
+        #[arg(long, value_name = "DIR")]
+        from: Option<PathBuf>,
     },
     /// Resume the latest attempt, or a particular run.
     Status {
@@ -210,6 +219,15 @@ impl Cli {
             }
             Command::CostSensitivity { run, cost_bps } => {
                 sensitivity::sensitivity(p, run, cost_bps)
+            }
+            Command::Compare { left, right, from } => {
+                let report = compare::compare_runs(
+                    &query::locate(from.as_deref().unwrap_or(p), &left)?,
+                    &left,
+                    &locate(&right)?,
+                    &right,
+                )?;
+                Ok(json!(report))
             }
             Command::Status { run } => query::status(p, run),
             Command::History => query::history(p),

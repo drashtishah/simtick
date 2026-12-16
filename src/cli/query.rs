@@ -120,9 +120,9 @@ pub(super) fn status(project: &Path, run: Option<String>) -> Result<Value> {
     }
     let dir = locate(project, &id)?;
     let report = review::report(&dir, &id, false)?;
-    let mut summary = json!(super::run::load_summary(&dir)?);
-    super::add_commands(&mut summary, project);
     let plan: Plan = load(&dir.join("plan.json"))?;
+    let mut summary = json!(super::run::load_summary(&dir, &id, &plan)?);
+    super::add_commands(&mut summary, project);
     Ok(
         json!({"run_id":id,"status":"completed","summary":summary,"control":plan.control,
         "unanswered":report["unanswered"],"path":dir,"paths":{"plan":"plan.json","manifest":"manifest.json","review":"review.json",

@@ -163,7 +163,11 @@ fn verify_run_and_read_variant_mean(dir: &Path, row: &Value, expected_plan: &Pla
     if encode(&saved_plan)? != encode(expected_plan)? {
         return Err(mismatch("plan or summary"));
     }
-    let reconstructed_row = entry(dir, expected_plan, &run::load_summary(&run_dir)?)?;
+    let reconstructed_row = entry(
+        dir,
+        expected_plan,
+        &run::load_summary(&run_dir, run_id, expected_plan)?,
+    )?;
     if encode(&reconstructed_row)? != encode(row)? {
         return Err(mismatch("plan or summary"));
     }

@@ -49,8 +49,22 @@ pub(super) struct SeedDelta {
     pub delta: f64,
 }
 
-pub(super) fn load_summary(dir: &Path) -> Result<RunSummary> {
-    load(&dir.join("summary.json"))
+pub(super) fn load_summary(dir: &Path, id: &str, plan: &Plan) -> Result<RunSummary> {
+    let summary: RunSummary = load(&dir.join("summary.json"))?;
+    if summary.run_id != id
+        || summary.variant_minus_control.count != plan.seeds.len()
+        || json!(summary.primary) != json!(plan.primary)
+        || summary.question != plan.question
+        || summary.change != plan.validate()?.change
+    {
+        return Err(Error::new(
+            "evidence_mismatch",
+            "summary.json",
+            "The run summary does not describe the saved plan",
+            "Recover the original run and check it with verify and replay",
+        ));
+    }
+    Ok(summary)
 }
 
 fn shocks_are_aligned(control_market: &Market, variant_market: &Market) -> bool {
