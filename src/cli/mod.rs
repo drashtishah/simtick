@@ -1,6 +1,7 @@
 mod archive;
 mod compare;
 mod examples;
+mod export;
 mod guidance;
 mod inspect;
 mod io;
@@ -98,6 +99,13 @@ enum Command {
         /// Read the left run from a different project, such as an archive.
         #[arg(long, value_name = "DIR")]
         from: Option<PathBuf>,
+    },
+    /// Copy and verify a completed run and its findings, keeping the original.
+    Archive {
+        run_id: String,
+        /// Destination project. Defaults to a sibling archive outside the working folder for .simtick.
+        #[arg(long, value_name = "DIR")]
+        to: Option<PathBuf>,
     },
     /// Resume the latest attempt, or a particular run.
     Status {
@@ -229,6 +237,7 @@ impl Cli {
                 )?;
                 Ok(json!(report))
             }
+            Command::Archive { run_id, to } => export::archive_run(p, &run_id, to.as_deref()),
             Command::Status { run } => query::status(p, run),
             Command::History => query::history(p),
             Command::Inspect { run, seed, month } => {
