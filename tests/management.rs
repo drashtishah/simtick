@@ -155,6 +155,18 @@ fn findings_stay_with_the_source_and_broken_evidence_is_isolated() {
     let mut original: Value = serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
     assert_eq!(original["sha256"]["reproduction.json"], sha(&record));
     let content = fs::read(&record).unwrap();
+    let build_hash = child["reproduction"]["source_build"]["source_sha256"]
+        .as_str()
+        .unwrap();
+    let bad_build = std::str::from_utf8(&content)
+        .unwrap()
+        .replace(build_hash, "invalid");
+    fs::write(&record, bad_build).unwrap();
+    let mut changed = original.clone();
+    changed["sha256"]["reproduction.json"] = json!(sha(&record));
+    fs::write(&manifest, changed.to_string()).unwrap();
+    cli(p, &["verify", "--run", id], false);
+    fs::write(&manifest, original.to_string()).unwrap();
     fs::write(&record, "{}").unwrap();
     for command in ["verify", "status", "replay"] {
         assert_eq!(

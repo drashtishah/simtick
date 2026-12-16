@@ -150,6 +150,15 @@ impl<'a> Archive<'a> {
     }
 }
 
+// Apply the same version and build rules to a run and to a recorded source.
+pub(super) fn supported_build(engine: &str, generator: &str, build: Option<&Build>) -> bool {
+    match engine {
+        "0.2.0" => generator == "annual-pe-v1" && build.is_none(),
+        "0.2.1" | ENGINE => generator == GENERATOR && build.is_some_and(Build::well_formed),
+        _ => false,
+    }
+}
+
 pub(super) fn verify(dir: &Path, id: &str) -> Result<(Plan, Manifest)> {
     verify_selected(dir, id, |_| true)
 }
@@ -162,13 +171,13 @@ pub(super) fn verify_selected(
     include: impl Fn(&str) -> bool,
 ) -> Result<(Plan, Manifest)> {
     let mut manifest = read_manifest(&dir.join("manifest.json"))?;
-    let legacy = manifest.engine == "0.2.0"
-        && manifest.generator == "annual-pe-v1"
-        && manifest.build.is_none();
-    let current = matches!(manifest.engine.as_str(), "0.2.1" | ENGINE)
-        && manifest.generator == GENERATOR
-        && manifest.build.as_ref().is_some_and(Build::well_formed);
-    if manifest.run_id != id || !(current || legacy) {
+    if manifest.run_id != id
+        || !supported_build(
+            &manifest.engine,
+            &manifest.generator,
+            manifest.build.as_ref(),
+        )
+    {
         return Err(mismatch("manifest.json"));
     }
     let plan_bytes = fs::read(dir.join("plan.json")).map_err(|_| mismatch("plan.json"))?;

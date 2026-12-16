@@ -246,7 +246,7 @@ impl Cli {
                 lineage::reproduce(p, from.as_deref().unwrap_or(p), &run_id)
             }
             Command::Compare { left, right, from } => {
-                let report = compare::compare_runs(
+                let (report, _) = compare::compare_runs(
                     &query::locate(from.as_deref().unwrap_or(p), &left)?,
                     &left,
                     &locate(&right)?,

@@ -92,12 +92,14 @@ fn describe(dir: &Path, plan: &Plan, manifest: &Manifest) -> Result<Value> {
     }))
 }
 
+// Return the checked right manifest too. A reproduction extends this exact
+// snapshot with its record before publishing the new run.
 pub(super) fn compare_runs(
     left_dir: &Path,
     left: &str,
     right_dir: &Path,
     right: &str,
-) -> Result<Report> {
+) -> Result<(Report, Manifest)> {
     let (a, ma) = verify(left_dir, left)?;
     let (b, mb) = verify(right_dir, right)?;
     let left = describe(left_dir, &a, &ma)?;
@@ -144,7 +146,7 @@ pub(super) fn compare_runs(
         None
     };
 
-    Ok(Report {
+    let report = Report {
         left,
         right,
         same_plan: changes.is_empty(),
@@ -160,5 +162,6 @@ pub(super) fn compare_runs(
         same_results: same_primary && same_pairs && same_aggregate && same_portfolios,
         primary_delta_difference: difference,
         scope: "Each effect is variant minus control. Differences use right minus left on identical seed sets and primary measures. Matching seeds alone do not guarantee the same markets or isolate a cause.",
-    })
+    };
+    Ok((report, mb))
 }

@@ -44,8 +44,11 @@ pub(super) fn decode(bytes: &[u8], id: &str) -> Result<Reproduction> {
     if record.run_id != id
         || !query::valid(&record.source_run_id)
         || record.source_run_id == id
-        || record.source_engine.trim().is_empty()
-        || record.source_generator.trim().is_empty()
+        || !archive::supported_build(
+            &record.source_engine,
+            &record.source_generator,
+            record.source_build.as_ref(),
+        )
         || !digest(&record.source_manifest_sha256)
         || !digest(&record.source_plan_sha256)
         || !record.same_plan
@@ -72,7 +75,7 @@ pub(super) fn reproduce(project: &Path, from: &Path, source_id: &str) -> Result<
     run::load_summary(&source, source_id, &plan)?;
     let destination = super::destination::resolve(project)?;
     let (summary, record) = run::publish(&destination, plan, |dir, id| {
-        let comparison = compare::compare_runs(&source, source_id, dir, id)?;
+        let (comparison, manifest) = compare::compare_runs(&source, source_id, dir, id)?;
         if !comparison.same_plan || manifest_digest(&source)? != digest {
             return Err(Error::new(
                 "source_changed",
@@ -94,7 +97,6 @@ pub(super) fn reproduce(project: &Path, from: &Path, source_id: &str) -> Result<
             same_results: comparison.same_results,
             primary_delta_difference: comparison.primary_delta_difference.ok_or_else(mismatch)?,
         };
-        let (_, manifest) = archive::verify(dir, id)?;
         let mut child = Archive {
             dir,
             manifest,
