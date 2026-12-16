@@ -2,6 +2,8 @@
 #![forbid(unsafe_code)]
 mod error;
 pub use error::{Error, Result};
+pub mod analysis;
 pub mod backtest;
+pub mod experiment;
 pub mod generator;
 pub mod scenario;
