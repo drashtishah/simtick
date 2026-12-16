@@ -63,7 +63,7 @@ struct Close<'a> {
 struct Contribution {
     opening_price: f64,
     opening_weight: f64,
-    price_return: f64,
+    price_return: Option<f64>,
     contribution: f64,
 }
 
@@ -108,7 +108,7 @@ fn close<'a>(market: &'a Market, path: &'a Backtest, month: u32) -> Result<Close
             if old.id != stock.id
                 || old.price <= 0.0
                 || stock.price <= 0.0
-                || !price_return.is_finite()
+                || (!price_return.is_finite() && opening_weight != 0.)
             {
                 return Err(invalid());
             }
@@ -117,8 +117,12 @@ fn close<'a>(market: &'a Market, path: &'a Backtest, month: u32) -> Result<Close
                 Contribution {
                     opening_price: old.price,
                     opening_weight,
-                    price_return,
-                    contribution: opening_weight * price_return,
+                    price_return: price_return.is_finite().then_some(price_return),
+                    contribution: if opening_weight == 0. {
+                        0.
+                    } else {
+                        opening_weight * price_return
+                    },
                 },
             );
         }
@@ -238,5 +242,51 @@ mod tests {
         assert_eq!(log[2]["event"], "rebalance");
         assert_eq!(log[2]["severity"], "warning");
         assert_eq!(log[2]["valuation_floor"], json!(["B"]));
+    }
+
+    #[test]
+    fn an_unheld_extreme_price_cannot_change_the_portfolio() {
+        let market = Market {
+            frames: [1e-300, 1e300]
+                .into_iter()
+                .enumerate()
+                .map(|(month, price)| Frame {
+                    month: month as u32,
+                    stocks: vec![
+                        Stock {
+                            id: "A".into(),
+                            price: 1.,
+                            shares: 1.,
+                            ..Default::default()
+                        },
+                        Stock {
+                            id: "B".into(),
+                            price,
+                            shares: 1.,
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                })
+                .collect(),
+        };
+        let path = run(
+            &market,
+            &Strategy {
+                top_k: Some(1),
+                rebalance_months: 2,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let c = close(&market, &path, 1).unwrap();
+        assert_eq!(c.record.nav, 1.);
+        assert_eq!(c.record.pre_weights["B"], 0.);
+        assert_eq!(c.contributions["B"].contribution, 0.);
+        assert_eq!(c.contributions["B"].price_return, None);
+        assert_eq!(
+            json!(c)["contributions"]["B"].get("price_return"),
+            Some(&Value::Null)
+        );
     }
 }

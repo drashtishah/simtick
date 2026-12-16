@@ -68,6 +68,11 @@ fn invalid(field: &str, message: impl Into<String>, hint: &str) -> Error {
 }
 
 impl Strategy {
+    /// Convert the quoted rate to a deduction in portfolio value units.
+    pub(super) fn transaction_cost(&self, pre_nav: f64, one_way_turnover: f64) -> f64 {
+        pre_nav * (one_way_turnover * self.cost_bps / 10_000.0)
+    }
+
     pub fn validate(&self, universe: usize) -> Result<()> {
         if self.rebalance_months == 0 {
             return Err(invalid(

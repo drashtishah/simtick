@@ -83,9 +83,14 @@ pub fn run(market: &Market, strategy: &Strategy) -> Result<Backtest> {
         if let Some(previous) = records.last() {
             let mut growth = 0.0;
             for (stock, old) in frame.stocks.iter().zip(&market.frames[i - 1].stocks) {
-                let relative = stock.price / old.price;
-                let value = previous.weights[&stock.id] * relative;
-                if previous.weights[&stock.id] > 0.0 && value == 0.0 {
+                let weight = previous.weights[&stock.id];
+                // Even an unrepresentable price relative cannot move an empty position.
+                if weight == 0.0 {
+                    pre_weights.insert(stock.id.clone(), 0.0);
+                    continue;
+                }
+                let value = weight * (stock.price / old.price);
+                if value == 0.0 {
                     return Err(bad_market(month, "Holding underflow during price change"));
                 }
                 growth += value;
@@ -132,7 +137,7 @@ pub fn run(market: &Market, strategy: &Strategy) -> Result<Backtest> {
             .map(|trade| trade.abs())
             .fold(0.0, |a, b| a + b)
             / 2.0;
-        let cost = pre_nav * (turnover * strategy.cost_bps / 10_000.0);
+        let cost = strategy.transaction_cost(pre_nav, turnover);
         let nav = pre_nav - cost;
         if !nav.is_finite() || nav <= 0.0 {
             return Err(bad_market(
