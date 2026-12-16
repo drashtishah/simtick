@@ -5,7 +5,13 @@ import math
 import statistics
 import subprocess
 import tempfile
+from fractions import Fraction
 from pathlib import Path
+
+if __package__:
+    from .oracle import portfolio
+else:
+    from oracle import portfolio
 
 BINARY = Path(__file__).resolve().parents[1] / "target/debug/simtick"
 SEEDS = list(range(1, 65))
@@ -39,15 +45,31 @@ def run(project, cost):
     return project / "runs" / run_id
 
 
-def effect(directory, seed):
-    pair = json.loads((directory / str(seed) / "pair.json").read_text())
+def effect(directory, seed, fee):
+    """Use only saved market inputs to reconstruct both wealth paths."""
+    path = directory / str(seed)
+    market = json.loads((path / "market.json").read_text(), parse_float=Fraction)
+    pair = json.loads((path / "pair.json").read_text())
     if pair["seed"] != seed:
         raise ValueError(f"Unexpected seed in pair for {seed}")
-    overall = pair["overall"]
-    if seed == SEEDS[0]:
-        for arm in ("control", "variant"):
-            print(f"{arm} net return = {100 * overall[arm]['net_return']:.8f}%")
-    return 100 * overall["primary_delta"]  # percentage points
+    ends = []
+    for arm, cap in (("control", Fraction(1)), ("variant", Fraction(2, 5))):
+        independent = portfolio(market["frames"], cap, 1, fee)
+        rows = json.loads((path / f"{arm}.json").read_text())["records"]
+        if len(rows) != len(independent):
+            raise AssertionError(f"History length differs for {arm} on seed {seed}")
+        for row, ref in zip(rows, independent):
+            if row["month"] != ref["month"] or not math.isclose(
+                row["nav"], ref["nav"], rel_tol=1e-12, abs_tol=1e-14
+            ):
+                raise AssertionError(f"Check {arm} on seed {seed}, month {ref['month']}")
+        ends.append(independent[-1]["nav"])
+        if seed == SEEDS[0]:
+            print(f"{arm} net return = {100 * float(ends[-1] - 1):.8f}%")
+    delta = float(ends[1] - ends[0])
+    if not math.isclose(delta, pair["overall"]["primary_delta"], rel_tol=1e-12, abs_tol=1e-14):
+        raise AssertionError(f"Paired effect differs for seed {seed}")
+    return 100 * delta  # percentage points
 
 
 def report(label, values):
@@ -67,8 +89,8 @@ def main():
             market = Path(str(seed)) / "market.json"
             if (zero / market).read_bytes() != (paid / market).read_bytes():
                 raise ValueError(f"Market mismatch for seed {seed}")
-            a = effect(zero, seed)
-            b = effect(paid, seed)
+            a = effect(zero, seed, 0)
+            b = effect(paid, seed, 25)
             free_effects.append(a)
             paid_effects.append(b)
             changes.append(b - a)
