@@ -1,6 +1,6 @@
 # Working on Simtick
 
-Start with the README and the question under discussion. The owner has authorized incremental implementation and GitHub checkpoints. Make routine design decisions, explain them in plain language, and keep them reversible.
+Start with the [README](README.md) and the question under discussion. Follow the [Simtick skill](.agents/skills/simtick/SKILL.md) to run, explain, audit or change the engine. The owner has authorized incremental implementation and GitHub checkpoints. Make routine design decisions, explain them in plain language, and keep them reversible.
 
 - Give each assumption one home. Keep data generation, portfolio logic, analysis, storage and CLI concerns separate. Change only the files needed for the task.
 - Document each new piece with a tiny fictional example, expected result, units, limitations and how to reproduce it. Record proposals separately from accepted decisions.
