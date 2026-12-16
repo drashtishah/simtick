@@ -8,7 +8,9 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo build --locked
 python3 verification/oracle.py -v
+python3 verification/delayed.py -v
 python3 verification/cost_sensitivity.py
+cargo test --locked --release --test calibration -- --ignored --nocapture
 ```
 
 | Check | What it can catch |
@@ -19,6 +21,18 @@ python3 verification/cost_sensitivity.py
 | [CLI](cli.rs) | Broken handoffs, tampering, misleading filters, invalid findings, inconsistent standalone markets or failed replay. |
 | [Independent Python calculations](../verification/README.md) | Disagreement with exact fractions, an exhaustive cap calculation or independently computed paired statistics. |
 | [Lean 4](../verification/lean/README.md) | Errors in selected mathematical identities over exact natural numbers. |
+| [Delayed account](../verification/delayed.md) | A trade using the wrong close despite a plausible signal label, including a scheduled month with no available signal. |
+| [Search](search.rs) | A lost candidate, incorrect ranking, corrupted selection or overlap between discovery and holdout. Covers both preferred directions and a huge common control. |
+| [Recovery](recovery.rs) | Misfiled failure reports, late simulation failure, blocked review writes and inconsistent evidence with recomputed hashes. |
+| [Interactions](interactions.rs) | A wrong company or decision month hiding behind valid weights, incorrect fees and a change of share denomination altering an invariant strategy. |
+| [Calibration](../verification/calibration.md) | Standard errors inconsistent with known analytic targets or observed variation across independent batches. The larger test runs separately. |
+| [Kani](../verification/schedule.rs) | An early or missed observation in the production signal calendar. This harness covers the helper in isolation. |
+
+## Why test combinations?
+
+Following [NIST SP 800-142](https://csrc.nist.gov/pubs/sp/800/142/final), test interacting inputs together. All 144 combinations fit in a quick test. They span three weighting rules, two selection counts, two cap choices, three signal delays, two rebalance intervals and two fee levels. For seed 7, issue twice as many Kiln shares at the start. The opening quote falls from $24 to $12. Double shares and half prices cancel in market value and price relatives. Compare all records, and independently check the actual stock IDs. A raw-price rule serves as a negative control. The fixture assumes that price-sensitive rules stay out of the invariant group and that no near tie straddles the cutoff.
+
+The [CI workflow](../.github/workflows/verify.yml) runs the Rust and Python checks on Linux and macOS. A fixed Intel Mac reference checks July’s market shock, Kiln’s price, the signal date and closing NAV within explicit tolerances. This detects drift in one path. It gives no guarantee of byte-identical archives across platforms. The larger calibration runs on Linux.
 
 ## Mutation testing
 
