@@ -154,6 +154,8 @@ pub fn compare(
 pub struct Distribution {
     pub count: usize,
     pub mean: f64,
+    pub sample_sd: Option<f64>,
+    pub monte_carlo_se: Option<f64>,
     pub min: f64,
     pub max: f64,
     pub positive: usize,
@@ -161,10 +163,45 @@ pub struct Distribution {
     pub within_tolerance: usize,
 }
 
+// Neumaier compensation recovers small terms lost when large effects cancel.
+fn mean(values: &[f64]) -> f64 {
+    let mut sum = 0.0_f64;
+    let mut correction = 0.0;
+    for &value in values {
+        let term = value / (values.len() as f64);
+        let updated = sum + term;
+        correction += if sum.abs() >= term.abs() {
+            (sum - updated) + term
+        } else {
+            (term - updated) + sum
+        };
+        sum = updated;
+    }
+    sum + correction
+}
+
 pub fn summarize(deltas: &[f64]) -> Result<Distribution> {
+    if deltas.is_empty() || deltas.iter().any(|v| !v.is_finite()) {
+        return Err(numeric_error());
+    }
+    // Center on the first difference to retain variation around a large offset.
+    let origin = deltas[0];
+    let n = deltas.len() as f64;
+    let centered_mean = deltas.iter().map(|x| (x - origin) / n).sum::<f64>();
+    let sample_sd = if deltas.len() > 1 {
+        // hypot avoids squaring large residuals before scaling.
+        let norm = deltas
+            .iter()
+            .fold(0.0_f64, |acc, d| acc.hypot((d - origin) - centered_mean));
+        Some(norm / (n - 1.).sqrt())
+    } else {
+        None
+    };
     let mut d = Distribution {
         count: deltas.len(),
-        mean: 0.0,
+        mean: mean(deltas),
+        sample_sd,
+        monte_carlo_se: sample_sd.map(|sd| sd / n.sqrt()),
         min: f64::INFINITY,
         max: f64::NEG_INFINITY,
         positive: 0,
@@ -172,7 +209,6 @@ pub fn summarize(deltas: &[f64]) -> Result<Distribution> {
         within_tolerance: 0,
     };
     for &v in deltas {
-        d.mean += v / d.count as f64;
         d.min = d.min.min(v);
         d.max = d.max.max(v);
         if v > 1e-12 {
@@ -183,7 +219,7 @@ pub fn summarize(deltas: &[f64]) -> Result<Distribution> {
             d.within_tolerance += 1;
         }
     }
-    if d.count == 0 || !d.mean.is_finite() {
+    if !d.mean.is_finite() || sample_sd.is_some_and(|s| !s.is_finite()) {
         return Err(numeric_error());
     }
     Ok(d)

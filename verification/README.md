@@ -16,3 +16,5 @@ A second run charges $5,000 per tonne during the selloff, forcing the valuation 
 A fourth test removes the $50 charge while leaving both portfolios uncapped. With fixed shares, the difference in final market value is $675,000, or about 1.6071 percentage points of return on the opening $42 million. All three seeds should give that same gain because noise is off. The test checks both markets, phase and overall return differences, and the summary across seeds.
 
 This small model covers deterministic market weighting. Exhaustive allocation and checking all peak-to-trough pairs are practical here because the example has only four companies and twelve months. It does not test random draws or custom scores.
+
+A fifth check uses 16 noisy paths. It recomputes concentration from the saved holdings by month, then uses Python’s standard statistics library to verify the mean, sample standard deviation and Monte Carlo standard error of the paired differences. The generator’s shock distribution has a [separate test](../tests/market.rs).

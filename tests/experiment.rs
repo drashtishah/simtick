@@ -144,3 +144,23 @@ fn reject_misaligned_records_and_locate_bad_treatments() {
     };
     assert_eq!(p.validate().err().unwrap().field, "comparison.values[1]");
 }
+
+#[test]
+fn paired_precision_preserves_small_differences() {
+    for offset in [0.0, 1e12] {
+        let d = summarize(&[offset - 1., offset + 1., offset + 3.]).unwrap();
+        assert_eq!(d.mean, offset + 1.);
+        assert!((d.sample_sd.unwrap() - 2.).abs() < 1e-12);
+        assert!((d.monte_carlo_se.unwrap() - 2. / 3_f64.sqrt()).abs() < 1e-12);
+    }
+    assert_eq!(summarize(&[1e16, 3.0, -1e16]).unwrap().mean, 1.);
+    assert_eq!(summarize(&[1e16, -1e16, 3.0]).unwrap().mean, 1.);
+    let one = summarize(&[0.]).unwrap();
+    assert!(one.monte_carlo_se.is_none() && one.sample_sd.is_none());
+    assert_eq!(summarize(&[2., 2., 2.]).unwrap().monte_carlo_se, Some(0.));
+    let d = summarize(&[-1e-13, 1e-13]).unwrap();
+    assert_eq!(d.within_tolerance, 2);
+    assert!(d.monte_carlo_se.unwrap() > 0.);
+    assert!(summarize(&[]).is_err());
+    assert!(summarize(&[0., f64::NAN]).is_err());
+}

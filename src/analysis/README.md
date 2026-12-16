@@ -12,3 +12,7 @@
 A phase from month 6 to 8 earns the two monthly returns ending at 7 and 8 and pays the associated fees. Compound phase returns to recover the full return. The aggregate gives each seed one vote. Deltas within 1e-12 of zero count as ties. Neither the sign count nor the mean is a forecast.
 
 For a static four-stock history with starting values 24, 6, 6 and 6, HHI is 19/49. A 40% cap produces 40%, 20%, 20%, 20% and HHI of 7/25. The difference is negative. Both portfolios earn zero. Run `cargo test --test experiment` to check this example.
+
+## How variable was the result?
+
+Each seed contributes a single full-horizon difference. `sample_sd` describes variation across those differences. `monte_carlo_se` divides that estimate by the square root of the number of seeds. Both are null for one pair. If `all_noise_zero` is true, repeating the calculation cannot reveal any new information. A constant effect can also arise when the cap never binds. See [experimental design and its sources](../../docs/research/controlled-experiments.md).

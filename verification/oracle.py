@@ -1,6 +1,7 @@
 """Check saved CLI results against a small rational-arithmetic model."""
 import json
 import math
+import statistics
 import subprocess
 import tempfile
 import unittest
@@ -94,7 +95,7 @@ class Oracle(unittest.TestCase):
             self.assertEqual(len(actual), len(expected), path)
             for i, value in enumerate(expected):
                 self.check(actual[i], value, f"{path}[{i}]")
-        elif isinstance(expected, (int, Fraction)) and not isinstance(expected, bool):
+        elif isinstance(expected, (int, float, Fraction)) and not isinstance(expected, bool):
             self.assertIn(type(actual), (float, int), path)
             self.assertTrue(math.isclose(actual, expected, rel_tol=1e-12, abs_tol=1e-14),
                             f"{path} got {actual}, expected {float(expected)}")
@@ -192,7 +193,30 @@ class Oracle(unittest.TestCase):
                        f"{seed}.pair")
         self.check(summary["variant_minus_control"],
                    dict(mean=gain, min=gain, max=gain, count=3, positive=3,
-                        negative=0, within_tolerance=0), "summary")
+                        negative=0, within_tolerance=0, sample_sd=0, monte_carlo_se=0), "summary")
+        self.assertTrue(summary["all_noise_zero"])
+
+    def test_paired_uncertainty(self):
+        self.plan = json.loads(subprocess.check_output([BIN, "example", "cap"]))
+        self.plan["seeds"] = list(range(1, 17))
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        summary = json.loads(result.stdout)
+        folder = self.project / "runs" / summary["run_id"]
+        deltas = []
+        for seed in self.plan["seeds"]:
+            a, b = [json.loads((folder / str(seed) / (arm + ".json")).read_text())
+                    for arm in ["control", "variant"]]
+            def hhi(path):
+                return statistics.mean(math.fsum(x*x for x in row["weights"].values())
+                                       for row in path["records"][:-1])
+            deltas.append(hhi(b) - hhi(a))
+        sd = statistics.stdev(deltas)
+        self.assertGreater(sd, 0)
+        self.check(summary["variant_minus_control"],
+                   dict(mean=statistics.mean(deltas), sample_sd=sd,
+                        monte_carlo_se=sd/math.sqrt(len(deltas))), "noisy pairs")
+        self.assertFalse(summary["all_noise_zero"])
 
     def test_infeasible_cap(self):
         self.plan["comparison"]["variant"]["cap"] = 0.24

@@ -31,6 +31,7 @@ pub(super) fn capabilities() -> Value {
             "max_drawdown": "largest fractional decline from a running NAV peak within the interval"
         },
         "delta": "Variant minus control by seed. Positive means larger. Absolute deltas <= 1e-12 count as ties. Phase intervals start at the previous close.",
+        "precision":"Across seed-level primary deltas report sample_sd (n-1 denominator) and monte_carlo_se = sample_sd / sqrt(n). Both null for one seed. Reusing seeds for selection biases inference.",
         "strategy_defaults": Strategy::default(),
         "weighting": {
             "choices": ["market", "equal", {"score":{"div":["earnings","market_cap"]}}],
@@ -174,7 +175,7 @@ pub(super) fn checklist(plan: &Plan, run_id: Option<&str>) -> Value {
             prompt(
                 "challenge",
                 &format!("Where is the evidence for the predicted {metric} effect weakest?"),
-                "Compare summary.json with per-seed and phase deltas. Report magnitude, range, sign counts, ties and a counterexample if present. Flag sparse or identical paths.",
+                "Compare summary.json with per-seed and phase deltas. Report magnitude, range, sign counts, ties and a counterexample if present. Check sample_sd and monte_carlo_se. Flag sparse or identical paths, repeated searches, or seeds chosen after seeing results.",
             ),
             prompt(
                 "limits",

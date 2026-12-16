@@ -106,11 +106,22 @@ fn execute(mut archive: Archive<'_>, plan: &Plan, design: &Design) -> Result<Val
         .take(8)
         .map(|(s, d)| json!({"seed":s,"delta":d}))
         .collect();
+    let noise = &plan.scenario.noise;
+    let deterministic = noise.company == 0. && noise.market == 0. && noise.sector == 0.;
+    let precision = if deterministic {
+        "All shocks are zero. Repeating seeds adds no information."
+    } else if dist.count == 1 {
+        "One pair cannot estimate sampling uncertainty."
+    } else if dist.min == dist.max {
+        "No variation in observed differences. Check nonbinding rules, structural identities and rare events."
+    } else {
+        "Monte Carlo SE assumes independently sampled histories under a fixed model. It excludes model uncertainty and selection bias."
+    };
     let summary = json!({
         "run_id":id,"question":plan.question,"hypothesis":plan.hypothesis,
         "primary":plan.primary,"change":design.change,
         "paired_by":if design.alternative.is_some() {"aligned_background_shocks"}else{"shared_market"},
-        "variant_minus_control":dist,"first_pairs":examples,"warning_events":warnings,
+        "variant_minus_control":dist,"all_noise_zero":deterministic,"precision":precision,"first_pairs":examples,"warning_events":warnings,
         "scope":"Conditional on the synthetic model. Inspect the phase results, price floors and signal timing before interpreting.",
         "next":[format!("inspect --run {id} --seed {}",plan.seeds[0]),format!("review --run {id}"),format!("verify --run {id}"),format!("replay --run {id}")]
     });
