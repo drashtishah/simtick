@@ -51,14 +51,20 @@ fn main() {
         "build.rs",
         "Cargo.toml",
         "Cargo.lock",
+        "rust-toolchain.toml",
         "scenarios/carbon.json",
         "src",
     ];
-    for path in inputs {
-        println!("cargo:rerun-if-changed={path}");
+    let mut files = Vec::new();
+    for input in inputs {
+        println!("cargo:rerun-if-changed={input}");
+        let path = Path::new(input);
+        if path.is_dir() {
+            sources(path, &mut files);
+        } else {
+            files.push(path.to_path_buf());
+        }
     }
-    let mut files: Vec<PathBuf> = inputs[..4].iter().map(PathBuf::from).collect();
-    sources(Path::new("src"), &mut files);
     files.sort();
     let mut hash = Sha256::new();
     for name in files {
