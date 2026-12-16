@@ -1,0 +1,152 @@
+//! Monthly, fully invested long-only portfolios on a fixed stock universe.
+//! See README.md for the timing and accounting conventions.
+mod rules;
+pub use rules::{Expr, Strategy, Weighting};
+
+use crate::{Error, Result, generator::Market};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Backtest {
+    pub records: Vec<Record>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Record {
+    pub month: u32,
+    /// Portfolio value after price changes, before transaction costs.
+    pub pre_nav: f64,
+    pub pre_weights: BTreeMap<String, f64>,
+    pub rebalanced: bool,
+    pub scores: BTreeMap<String, f64>,
+    pub reasons: BTreeMap<String, String>,
+    pub targets: BTreeMap<String, f64>,
+    /// Signed changes in allocation. Initial endowment has no trades.
+    pub trades: BTreeMap<String, f64>,
+    pub turnover: f64,
+    /// Amount deducted in NAV units.
+    pub cost: f64,
+    pub nav: f64,
+    pub weights: BTreeMap<String, f64>,
+}
+
+fn bad_market(month: u32, message: &str) -> Error {
+    Error::new(
+        "invalid_market",
+        format!("market.frames[{month}]"),
+        message,
+        "Use consecutive monthly frames with the same ordered stocks and finite positive prices and shares",
+    )
+}
+
+fn check_market(market: &Market) -> Result<usize> {
+    let first = market
+        .frames
+        .first()
+        .ok_or_else(|| bad_market(0, "Missing initial frame"))?;
+    let mut ids = BTreeSet::new();
+    for stock in &first.stocks {
+        if stock.id.trim().is_empty() || !ids.insert(&stock.id) {
+            return Err(bad_market(0, "Empty or duplicate stock ID"));
+        }
+    }
+    for (i, frame) in market.frames.iter().enumerate() {
+        if frame.month as usize != i || frame.stocks.len() != ids.len() || ids.is_empty() {
+            return Err(bad_market(i as u32, "Missing month or changing universe"));
+        }
+        for (stock, initial) in frame.stocks.iter().zip(&first.stocks) {
+            if stock.id != initial.id
+                || !stock.price.is_finite()
+                || stock.price <= 0.0
+                || !stock.shares.is_finite()
+                || stock.shares <= 0.0
+            {
+                return Err(bad_market(frame.month, "Invalid stock ID, price or shares"));
+            }
+        }
+    }
+    Ok(ids.len())
+}
+
+/// Start endowed at the month-zero targets. Each later close first earns
+/// the return of last month's holdings, then executes any scheduled reset.
+pub fn run(market: &Market, strategy: &Strategy) -> Result<Backtest> {
+    strategy.validate(check_market(market)?)?;
+    let mut records: Vec<Record> = Vec::new();
+    for (i, frame) in market.frames.iter().enumerate() {
+        let month = frame.month;
+        let mut pre_weights = BTreeMap::new();
+        let mut pre_nav = 1.0;
+        if let Some(previous) = records.last() {
+            let mut growth = 0.0;
+            for (stock, old) in frame.stocks.iter().zip(&market.frames[i - 1].stocks) {
+                let relative = stock.price / old.price;
+                let value = previous.weights[&stock.id] * relative;
+                if previous.weights[&stock.id] > 0.0 && value == 0.0 {
+                    return Err(bad_market(month, "Holding underflow during price change"));
+                }
+                growth += value;
+                pre_weights.insert(stock.id.clone(), value);
+            }
+            pre_nav = previous.nav * growth;
+            if !pre_nav.is_finite() || pre_nav <= 0.0 {
+                return Err(bad_market(
+                    month,
+                    "Price changes took NAV outside its numeric range",
+                ));
+            }
+            for value in pre_weights.values_mut() {
+                if *value > 0.0 && *value / growth == 0.0 {
+                    return Err(bad_market(month, "Holding underflow during normalization"));
+                }
+                *value /= growth;
+            }
+        }
+        let rebalanced = month % strategy.rebalance_months == 0;
+        let decision = if rebalanced {
+            rules::decide(&frame.stocks, strategy, month)?
+        } else {
+            rules::Decision::default()
+        };
+        let weights = if rebalanced {
+            decision.targets.clone()
+        } else {
+            pre_weights.clone()
+        };
+        let mut trades = BTreeMap::new();
+        if rebalanced && month > 0 {
+            for (id, weight) in &weights {
+                trades.insert(id.clone(), weight - pre_weights[id]);
+            }
+        }
+        let turnover = trades
+            .values()
+            .map(|trade| trade.abs())
+            .fold(0.0, |a, b| a + b)
+            / 2.0;
+        let cost = pre_nav * (turnover * strategy.cost_bps / 10_000.0);
+        let nav = pre_nav - cost;
+        if !nav.is_finite() || nav <= 0.0 {
+            return Err(bad_market(
+                month,
+                "Costs took NAV outside its numeric range",
+            ));
+        }
+        records.push(Record {
+            month,
+            pre_nav,
+            pre_weights,
+            rebalanced,
+            scores: decision.scores,
+            reasons: decision.reasons,
+            targets: decision.targets,
+            trades,
+            turnover,
+            cost,
+            nav,
+            weights,
+        });
+    }
+    Ok(Backtest { records })
+}

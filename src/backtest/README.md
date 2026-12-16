@@ -1,3 +1,43 @@
 # Backtesting
 
-This folder is for stepping through a saved market history and applying portfolio rules. At each decision, what could the portfolio know? When would it trade, what would it own afterwards and what would the trade cost?
+## Check one trade by hand
+
+Suppose two fictional stocks start at 1 each. The first rises to 2, then 3. The second stays at 1. Start with half the portfolio in each, reset every two months and charge an illustrative 100 basis points (1%) on one-way turnover.
+
+| Month | Value before trading | First stock's share before trading | Action | Closing value |
+| --- | ---: | ---: | --- | ---: |
+| 0 | 1 | — | Receive an equal portfolio | 1 |
+| 1 | 1.5 | 2/3 | Hold | 1.5 |
+| 2 | 2 | 3/4 | Return to half in each | 1.995 |
+
+At month two, sell 25 percentage points of the first and buy 25 points of the second. One-way turnover is half the sum of the absolute changes, or 0.25. Deduct 2 × 0.25 × 0.01 = 0.005 from the portfolio. Split the remaining 1.995 equally.
+
+Run `cargo test --test portfolio drift_then_rebalance_at_the_last_close` to reproduce the calculation. That test also sets a 60% cap. Between decisions the first holding can drift above it.
+
+## Write a rule
+
+The empty strategy `{}` defaults to market capitalization weights, monthly decisions, no cap, all stocks and an illustrative 10 basis points per unit of turnover. Use `"weighting": "equal"` for equal weights. This example ranks stocks by annual earnings divided by market capitalization, keeps up to five and resets every three months.
+
+```json
+{
+  "weighting": {"score": {"div": ["earnings", "market_cap"]}},
+  "top_k": 5,
+  "cap": 0.4,
+  "rebalance_months": 3,
+  "cost_bps": 10
+}
+```
+
+- Use current `price`, `shares`, `market_cap` (price × shares), `earnings`, `revenue`, `carbon_cost`, or a number such as `{"constant": 2}`. Financial flows are annualized. Match the units yourself.
+- Nest two operands under `add`, `sub`, `mul`, `div`, `min` or `max`. For example, `{"min":[{"constant":1},{"max":["earnings",{"constant":0}]}]}` gives weight score 1 for earnings of at least one unit. Expressions allow 16 levels and 255 nodes. Division by zero or a nonfinite result stops the run.
+- Exclude nonpositive scores. Keep the largest positive scores up to the requested count, breaking ties by ascending stock ID. Weight by score. When the largest allocation exceeds the cap, fix it at the cap and divide the remainder proportionally among the rest. Repeat until every weight fits. A 40% cap needs at least three eligible stocks at each decision. If full investment becomes impossible the run fails.
+
+## Read the records
+
+[The engine](mod.rs) checks the history for consecutive months from zero and stable stock IDs in the same order. [The rule evaluator](rules.rs) sees only a current stock. Join a record to its original market frame by month and stock ID to recover the inputs.
+
+- Month zero starts fully invested at NAV 1, free of cost and turnover. There are no previous weights or trades.
+- Each subsequent close multiplies each previous weight by its price relative (current price divided by previous price). The sum multiplies the previous NAV to give `pre_nav`. Dividing each product by the sum gives `pre_weights`.
+- At multiples of the interval, including a scheduled final close, calculate scores and targets and assume trades fill at that same observed price. This simplifies execution and assumes immediate availability of the frame's financials. New weights earn returns starting in the following month. The final reset may incur costs even when no further return is observed.
+- `trades` records signed target minus pre-trade weights. `cost` is pre-trade NAV × one-way turnover × cost in basis points / 10,000. Deduct it proportionally so closing weights still match the targets. A scheduled decision counts as `rebalanced` even if turnover is zero. On other dates scores, reasons, targets and trades are empty and the portfolio keeps its drifted weights.
+- Holdings are fractional and long only. Returns use prices alone. There are no dividends, cash flows, taxes, slippage or liquidation at the end. Floating-point rounding can leave negligible turnover even when weights should match exactly.
