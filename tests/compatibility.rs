@@ -102,3 +102,28 @@ fn previous_scenario_keeps_both_markets_and_uncertainty() {
     assert!(sd > 1e-7 && (se - sd / 2.0_f64.sqrt()).abs() < 1e-15);
     assert_eq!(read(project, &["replay", "--run", id])["pairs"], 2);
 }
+
+#[test]
+fn reproduction_from_030_keeps_its_older_source_and_market() {
+    let root = Path::new("tests/fixtures/0.3.0");
+    let id = "01797422949679694000-61826";
+    let proof = read(root, &["verify", "--run", id, "--regenerate"]);
+    assert_eq!(proof["engine"], "0.3.0");
+    assert_eq!(proof["regenerated_markets"], 1);
+    let index = read(root, &["history", "--details"]);
+    let run = &index["attempts"][0];
+    assert_eq!(run["integrity"], "verified");
+    assert_eq!(run["reproduction"]["source_run_id"], FIRST);
+    assert_eq!(run["reproduction"]["source_engine"], "0.2.1");
+    assert_eq!(run["reproduction"]["same_results"], true);
+    assert_eq!(read(root, &["replay", "--run", id])["pairs"], 1);
+    let source = Path::new("tests/fixtures/0.2.1/searches").join(SEARCH);
+    let comparison = read(
+        root,
+        &["compare", FIRST, id, "--from", source.to_str().unwrap()],
+    );
+    assert_eq!(comparison["same_plan"], true);
+    assert_eq!(comparison["same_results"], true);
+    assert_eq!(comparison["same_markets"], true);
+    assert_eq!(comparison["primary_delta_difference"]["max_absolute"], 0.0);
+}
