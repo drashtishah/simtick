@@ -25,11 +25,51 @@ Use `--project DIR` consistently to replace the default `.simtick`. The returned
 - `logs` retrieves the decision events. Filter by seed, month, severity or event. Pass `next_offset` as `--offset` to continue. A warning marks a valuation floor. Per-seed event files list the control history first, then the variant.
 - `verify` checks the expected file list and hashes against the local manifest. Add `--regenerate` to rebuild each market from the plan and seed, including both sides when the scenario changes. Separately, `replay` recomputes portfolios, metrics, logs and review prompts on the saved markets. Byte comparisons can fail across builds or platforms. Keep the original folder intact.
 
-A 0.2.1 manifest records the target platform and the Git revision when available for a clean build. Its SHA-256 digest covers the Rust sources, build script, bundled scenario, Cargo manifest and lockfile. Since the Rust 1.100.1 upgrade it also covers the [project toolchain file](../../rust-toolchain.toml). The digest reflects the requested version. It cannot detect a local compiler override or different compiler flags.
+Starting with 0.2.1, each manifest records the target platform and the Git revision when available for a clean build. Its SHA-256 digest covers the Rust sources, build script, bundled scenario, Cargo manifest and lockfile. Since the Rust 1.100.1 upgrade it also covers the [project toolchain file](../../rust-toolchain.toml). The digest reflects the requested version. It cannot detect a local compiler override or different compiler flags.
 
-`verify` also reads 0.2.0 archives. Use the original executable for exact historical replay. For a new fee comparison the engine checks the source digest and target and replays a reused baseline. Run the original plan again with the new build if the digest or target differs, or if the old source is unknown. Each run receives a new ID.
+Simtick 0.3.0 can verify both 0.2.0 and 0.2.1 archives. Early summaries may omit uncertainty estimates. Missing estimates stay unavailable. Use the original executable for exact historical replay. For a new fee comparison the engine checks the source digest and target and replays a reused baseline. Run the original plan again with the new build if the digest or target differs, or if the old source is unknown. Each run receives a new ID.
 
 The schema describes the canonical JSON representation. Always run `validate` for additional constraints. Preserve unsigned integer seeds exactly. For clients that read numbers into binary64, choose seeds no larger than 9007199254740991 or use a lossless parser.
+
+## Manage saved experiments
+
+Start with `simtick history` for a quick list. Use `simtick history --details` to check every indexed run and see the question, engine build, number of histories, changed rule or scenario, and result. One seed gives one paired history, even when it produces two market files. A run has a `status` such as `completed` and a separate `integrity` field. If one row says `error`, inspect its error before relying on that row. Other rows remain available.
+
+Detailed history checks file hashes and summary identity for standalone runs. For a completed search it also regenerates markets, replays the candidates and checks the selection. This can take time. Discovery and the chosen rule's holdout appear separately. Failed attempts and incomplete searches are unverified. The index uses a manifest or failure record as the marker for a run. A folder missing that marker will not appear. Findings live separately and can be checked with `review`.
+
+### Repeat a plan in this build
+
+The example uses the run ID from the first section. The commands below keep its evidence intact.
+
+```sh
+simtick reproduce "$run_id" > repeated.json
+new_id=$(python3 -c 'import json; print(json.load(open("repeated.json"))["run_id"])')
+simtick compare "$run_id" "$new_id"
+simtick status --run "$new_id"
+simtick history --details
+```
+
+`replay` recalculates on the saved markets without creating a run. `reproduce` checks the original, generates markets again with the same plan and seeds, and writes a new run under `--project`. It adds `reproduction.json` to that run's manifest. The record includes the source ID, version, build when known, fingerprints of the source plan and manifest, and comparison results. Review findings stay with their original run. The child can be verified or replayed with the source offline. To recheck the comparison itself, keep both runs. Reusing an observed holdout provides no fresh evidence.
+
+On the same build, the cap example should give `same_plan`, `same_markets` and `same_results` all true with `max_absolute` zero. A successful reproduction can still report differences on another build. Inspect each flag.
+
+- `changed_fields` compares resolved plans, so default values count the same as their explicit equivalents. An array such as the seed list appears under one field. Reordering seeds changes the plan, while comparisons still match histories by seed.
+- `same_markets` compares the exact saved market files on both sides. `same_results` requires the same primary measure, matched seed set, identical portfolio and pair files, and an equal distribution of the primary effect. Run IDs, event logs, prompts and findings are outside that comparison. Reformatting a file can change its hash even when its numbers agree.
+- Each effect is variant minus control. Suppose a 40% cap changes HHI by −0.10 and a 30% cap changes it by −0.13 on the same seed. With the 30% run on the right, the difference is −0.03 HHI units. `primary_delta_difference` reports the mean right minus left and largest absolute difference across seeds. It is null for different measures or seed sets. A difference alone cannot isolate a cause when other inputs changed.
+
+### Keep a separate copy
+
+```sh
+simtick archive "$run_id" --to ../kept-runs
+simtick --project ../kept-runs verify --run "$run_id"
+simtick compare "$run_id" "$new_id" --from ../kept-runs
+```
+
+`archive` copies a completed run, including its findings, and compares the source and copy before making the copy visible. It leaves the original in place and refuses to overwrite an existing ID. Wait for any new findings to finish saving first. Keep the archive private. A second directory on the same disk cannot protect against losing the disk.
+
+Without `--to`, a project at `work/.simtick` uses `simtick-archives` beside `work`. A custom project such as `studies` defaults to a sibling named `studies-archives`. Use the returned `project` directory for `--project` or `--from`. The returned `path` points to just one run. Archive a complete search separately by preserving its whole folder with the design, selection, result and nested runs.
+
+To bring a new run into the active project from an archive, use `simtick reproduce "$run_id" --from ../kept-runs`. The same option on `compare` locates the left run only. A nested search project can also serve as the source. Neither command repeats the selection or draws new seeds. The hashes detect accidental change relative to the local manifest. The files are unsigned.
 
 ## Create a market or a rule
 

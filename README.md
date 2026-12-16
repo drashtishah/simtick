@@ -30,6 +30,16 @@ The first result shows how a 40% stock cap changed concentration. Each pair shar
 
 Use the returned `run_id` in the [CLI walkthrough](src/cli/README.md). A fresh agent can start with `simtick capabilities` and `simtick --project .simtick status`. Each run saves its plan, inputs, numerical evidence and questions. A follow-up run gets its own folder.
 
+## Find and repeat earlier work
+
+Run `simtick history --details` to find an experiment by its question, version and number of market histories. Use the IDs it returns with the [experiment commands](src/cli/README.md#manage-saved-experiments).
+
+| Command | What happens |
+| --- | --- |
+| `simtick reproduce ID` | Run the saved plan again with the same seeds. The new ID links back to its source. |
+| `simtick compare LEFT RIGHT` | See which inputs, market files and results changed. The difference between effects uses right minus left in the primary measure's units. |
+| `simtick archive ID` | Verify a separate copy of the evidence and findings outside the default working folder. The original stays in place. |
+
 ## Try a different question
 
 | Command | What it gives you |

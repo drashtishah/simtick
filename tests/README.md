@@ -19,6 +19,9 @@ cargo test --locked --release --test calibration -- --ignored --nocapture
 | [Portfolios](portfolio.rs) | Weights that fail to sum to one, incorrect redistribution, disappearing allocations, fees and trades credited to the wrong period. Includes generated cases with proptest. |
 | [Experiments](experiment.rs) | Unannounced changes, duplicate seeds, timeline mismatch and incorrect paired uncertainty. |
 | [CLI](cli.rs) | Broken handoffs, tampering, misleading filters, invalid findings, inconsistent standalone markets or failed replay. |
+| [Previous releases](compatibility.rs) | An older [synthetic search and scenario](fixtures/README.md) that no longer replay, or missing uncertainty reported as zero. |
+| [History](history.rs) and [reproduction](management.rs) | A damaged row hiding other attempts, lost source records, inherited findings or new runs written into an older run. |
+| [Comparisons](compare.rs) and [archives](export.rs) | Misaligned seeds, false equality across units, missing market files, overwritten destinations or lost answers. |
 | [Independent Python calculations](../verification/README.md) | Disagreement with exact fractions, an exhaustive cap calculation or independently computed paired statistics. |
 | [Lean 4](../verification/lean/README.md) | Errors in selected mathematical identities over exact natural numbers. |
 | [Delayed account](../verification/delayed.md) | A trade using the wrong close despite a plausible signal label, including a scheduled month with no available signal. |
