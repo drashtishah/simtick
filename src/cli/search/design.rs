@@ -155,8 +155,11 @@ mod tests {
         search.prefer = Prefer::Higher;
         assert_eq!(search.winner(&[0.0, 0.75 * TIE, 1.5 * TIE]).unwrap(), 1);
         search.plan.primary = Metric::NetReturn;
+        // At this scale the spacing exceeds the tie tolerance. The leader
+        // itself must be excluded, but a second indistinguishable arm fails.
+        assert_eq!(search.winner(&[1e9, 0.0]).unwrap(), 0);
         assert_eq!(
-            search.winner(&[1e18, 1e18]).unwrap_err().code,
+            search.winner(&[1e9, 1e9]).unwrap_err().code,
             "analysis_precision"
         );
     }

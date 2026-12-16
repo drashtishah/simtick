@@ -58,6 +58,18 @@ cargo mutants -f src/backtest/mod.rs -f src/analysis/mod.rs -f src/cli/sensitivi
 
 The checks exercise the stated assumptions. Another economic model may produce different results. See [the research notes](../docs/research/README.md) before interpreting a comparison.
 
+## Timing and selection mutations
+
+Use a disposable checkout. The in-place option temporarily changes the Rust files. Include the binary tests for the ranking boundary as well as the CLI and portfolio tests.
+
+```sh
+cargo mutants --in-place -f src/cli/search/design.rs -f src/cli/search.rs -f src/backtest/schedule.rs \
+  -F 'in (Search::winner|fresh_seeds|signal_month|observation)$|replace (Search::winner|fresh_seeds|signal_month|observation) ->' \
+  --no-shuffle --timeout 25 -C '--bin=simtick' -C '--test=search' -C '--test=interactions'
+```
+
+See [the review](../docs/reviews/2026-12-16/testing-expansion.md) for the two mutations that initially survived and the follow-up.
+
 ## Research audit mutations
 
 At [99826b9](https://github.com/drashtishah/simtick/commit/99826b9), run in a disposable clean copy because `--in-place` temporarily changes the sources.
