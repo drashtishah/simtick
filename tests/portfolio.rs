@@ -100,6 +100,8 @@ fn reversing_market_rows_keeps_the_same_account_at_a_rounding_boundary() {
         ..Default::default()
     };
     let original = run(&market, &strategy).unwrap();
+    // The archived calculation sums in ascending ID order.
+    assert_eq!(original.records[1].nav.value(), 1.0);
     for frame in &mut market.frames {
         frame.stocks.reverse();
     }
@@ -293,6 +295,21 @@ fn tiny_but_normal_scores_survive_and_underflow_is_an_error() {
             assert!(run(&history(&[&[tiny, 1.]]), &rule).is_err());
         }
     }
+}
+
+#[test]
+fn normal_holdings_can_underflow_when_converted_to_portfolio_weights() {
+    let market = history(&[&[1., 1.], &[1e-155, 1e155]]);
+    let strategy = Strategy {
+        weighting: Weighting::Equal,
+        rebalance_months: 2,
+        ..Default::default()
+    };
+    // Both holdings are normal. Dividing by total value gives S0 about 1e-310.
+    let error = run(&market, &strategy).unwrap_err();
+    assert_eq!(error.code, "invalid_market");
+    assert_eq!(error.field, "market.frames[1]");
+    assert_eq!(error.message, "Holding underflow during normalization");
 }
 
 #[test]
