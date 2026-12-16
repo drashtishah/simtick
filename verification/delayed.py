@@ -22,7 +22,7 @@ def account(frames, lag, interval):
     decisions = []
     inputs = []
     for t, frame in enumerate(frames):
-        signal = signals[t] if t % interval == 0 else None
+        signal = signals.get(t) if t % interval == 0 else None
         margins = {}
         if signal:
             for stock in signal["stocks"]:
@@ -40,7 +40,8 @@ def account(frames, lag, interval):
                   for s in frame["stocks"]]
         inputs.append(dict(month=t, stocks=stocks))
 
-    rows = oracle.portfolio(inputs, cap=Fraction(1), interval=interval, bps=10)
+    rows = oracle.portfolio(inputs, cap=Fraction(1), interval=interval, bps=10,
+                            available=signals)
     for row, decision in zip(rows, decisions):
         row.update(decision)
     return rows
@@ -66,7 +67,7 @@ def close(frames, rows, t):
 
 
 class Delayed(unittest.TestCase):
-    def verify(self, noisy, interval):
+    def verify(self, noisy, interval, lag=1):
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
             plan = cli(project, "example", "lag")
@@ -76,6 +77,8 @@ class Delayed(unittest.TestCase):
                 plan["seeds"] = [7]
             for rule in (plan["control"], plan["comparison"]["variant"]):
                 rule["rebalance_months"] = interval
+            self.assertEqual(plan["comparison"]["variant"]["signal_lag_months"], 1)
+            plan["comparison"]["variant"]["signal_lag_months"] = lag
             run = cli(project, "run", "-", plan=plan)["run_id"]
             for seed in plan["seeds"]:
                 with self.subTest(seed=seed):
@@ -89,11 +92,11 @@ class Delayed(unittest.TestCase):
                         frames = oracle.market(scenario)
                         check(market["frames"], frames, "market")
                     self.assertEqual([f["month"] for f in frames], list(range(13)))
-                    self.check_seed(project, run, seed, folder, frames, interval)
+                    self.check_seed(project, run, seed, folder, frames, interval, lag)
 
-    def check_seed(self, project, run, seed, folder, frames, interval):
+    def check_seed(self, project, run, seed, folder, frames, interval, delay):
         expected = {}
-        for arm, lag in (("control", 0), ("variant", 1)):
+        for arm, lag in (("control", 0), ("variant", delay)):
             expected[arm] = account(frames, lag, interval)
             records = json.loads((folder / f"{arm}.json").read_text())["records"]
             check(records, expected[arm], arm)
@@ -135,6 +138,9 @@ class Delayed(unittest.TestCase):
 
     def test_hold_in_july_fill_in_august(self):
         self.verify(noisy=True, interval=2)
+
+    def test_monthly_reset_waits_for_two_month_signal(self):
+        self.verify(noisy=True, interval=1, lag=2)
 
 
 if __name__ == "__main__":

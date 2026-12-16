@@ -49,7 +49,7 @@ def allocate(values, cap):
     raise ValueError("infeasible cap")
 
 
-def portfolio(frames, cap, interval, bps):
+def portfolio(frames, cap, interval, bps, *, available=None):
     units = {}
     records = []
     for frame in frames:
@@ -58,7 +58,7 @@ def portfolio(frames, cap, interval, bps):
         marked = {k: q * price[k] for k, q in units.items()}
         before = sum(marked.values()) if t else Fraction(1)
         drift = {k: v / before for k, v in marked.items()}
-        reset = t % interval == 0
+        reset = t % interval == 0 and (available is None or t in available)
         values = {s["id"]: s["equity_value"] for s in frame["stocks"]}
         targets = allocate(values, cap) if reset else {}
         trades = {k: targets[k] - drift[k] for k in drift} if reset else {}
