@@ -113,15 +113,15 @@ impl Strategy {
 }
 
 impl Expr {
-    fn validate(&self, depth: u8, remaining: &mut usize) -> Result<()> {
-        if depth > 16 || *remaining == 0 {
+    fn validate(&self, depth: u8, remaining_nodes: &mut usize) -> Result<()> {
+        if depth > 16 || *remaining_nodes == 0 {
             return Err(invalid(
                 "weighting.score",
                 "Expression too large",
                 "Use up to 16 levels and 255 nodes",
             ));
         }
-        *remaining -= 1;
+        *remaining_nodes -= 1;
         match self {
             Self::Constant(c) if !c.is_finite() => {
                 return Err(invalid(
@@ -137,7 +137,7 @@ impl Expr {
             | Self::Min(pair)
             | Self::Max(pair) => {
                 for child in pair.iter() {
-                    child.validate(depth + 1, remaining)?;
+                    child.validate(depth + 1, remaining_nodes)?;
                 }
             }
             _ => {}
@@ -145,28 +145,28 @@ impl Expr {
         Ok(())
     }
 
-    fn eval(&self, s: &Stock) -> Option<f64> {
+    fn eval(&self, stock: &Stock) -> Option<f64> {
         let value = match self {
-            Self::Price => s.price,
-            Self::Shares => s.shares,
-            Self::MarketCap => product(s.price, s.shares)?,
-            Self::Revenue => s.revenue,
-            Self::CarbonCost => s.carbon_cost,
-            Self::Earnings => s.earnings,
+            Self::Price => stock.price,
+            Self::Shares => stock.shares,
+            Self::MarketCap => product(stock.price, stock.shares)?,
+            Self::Revenue => stock.revenue,
+            Self::CarbonCost => stock.carbon_cost,
+            Self::Earnings => stock.earnings,
             Self::Constant(c) => *c,
-            Self::Add(p) => p[0].eval(s)? + p[1].eval(s)?,
-            Self::Sub(p) => p[0].eval(s)? - p[1].eval(s)?,
-            Self::Mul(p) => product(p[0].eval(s)?, p[1].eval(s)?)?,
-            Self::Div(p) => {
-                let numerator = p[0].eval(s)?;
-                let quotient = numerator / p[1].eval(s)?;
+            Self::Add(operands) => operands[0].eval(stock)? + operands[1].eval(stock)?,
+            Self::Sub(operands) => operands[0].eval(stock)? - operands[1].eval(stock)?,
+            Self::Mul(operands) => product(operands[0].eval(stock)?, operands[1].eval(stock)?)?,
+            Self::Div(operands) => {
+                let numerator = operands[0].eval(stock)?;
+                let quotient = numerator / operands[1].eval(stock)?;
                 if numerator != 0.0 && quotient == 0.0 {
                     return None;
                 }
                 quotient
             }
-            Self::Min(p) => p[0].eval(s)?.min(p[1].eval(s)?),
-            Self::Max(p) => p[0].eval(s)?.max(p[1].eval(s)?),
+            Self::Min(operands) => operands[0].eval(stock)?.min(operands[1].eval(stock)?),
+            Self::Max(operands) => operands[0].eval(stock)?.max(operands[1].eval(stock)?),
         };
         (value == 0.0 || value.is_normal()).then_some(value)
     }
@@ -184,19 +184,19 @@ fn resolve_cutoff(ranked: &mut [(&String, f64)], k: usize) {
     if k >= ranked.len() {
         return;
     }
-    let mut start = 0;
-    while start < k {
-        let largest = ranked[start].1;
-        let tolerance = 8.0 * f64::EPSILON * largest;
-        let mut end = start + 1;
-        while end < ranked.len() && largest - ranked[end].1 <= tolerance {
-            end += 1;
+    let mut group_start = 0;
+    while group_start < k {
+        let highest_score = ranked[group_start].1;
+        let tolerance = 8.0 * f64::EPSILON * highest_score;
+        let mut group_end = group_start + 1;
+        while group_end < ranked.len() && highest_score - ranked[group_end].1 <= tolerance {
+            group_end += 1;
         }
-        if end > k {
-            ranked[start..end].sort_by_key(|r| r.0);
-            ranked[start..k].sort_by(|a, b| b.1.total_cmp(&a.1));
+        if group_end > k {
+            ranked[group_start..group_end].sort_by_key(|r| r.0);
+            ranked[group_start..k].sort_by(|a, b| b.1.total_cmp(&a.1));
         }
-        start = end;
+        group_start = group_end;
     }
 }
 
@@ -258,38 +258,41 @@ pub(super) fn decide(stocks: &[Stock], rule: &Strategy, month: u32) -> Result<De
 
     // Distribute the remaining budget proportionally. Fix the largest at
     // its cap first. Summing from the small end preserves tiny residuals.
-    let mut acc = Sum::default();
-    let mut suffix = vec![0.0; ranked.len()];
+    let mut running_score_sum = Sum::default();
+    let mut score_sum_from_rank = vec![0.0; ranked.len()];
     for i in (0..ranked.len()).rev() {
-        suffix[i] = acc.add(ranked[i].1);
+        score_sum_from_rank[i] = running_score_sum.add(ranked[i].1);
     }
-    if !suffix[0].is_finite() {
+    if !score_sum_from_rank[0].is_finite() {
         return Err(invalid(
             "weighting",
             format!("Total score overflow at month {month}"),
             "Scale down the scores",
         ));
     }
-    let mut budget = 1.0;
-    let mut scale = None;
+    let mut budget_after_caps = 1.0;
+    let mut allocation_pool = None;
     for (i, (id, score)) in ranked.into_iter().enumerate() {
-        let (available, total) = *scale.get_or_insert((budget, suffix[i]));
-        let raw = available * (score / total);
-        if !raw.is_normal() || raw <= 0.0 {
+        let (pool_budget, pool_score_sum) =
+            *allocation_pool.get_or_insert((budget_after_caps, score_sum_from_rank[i]));
+        let uncapped_weight = pool_budget * (score / pool_score_sum);
+        if !uncapped_weight.is_normal() || uncapped_weight <= 0.0 {
             return Err(invalid(
                 "weighting",
                 format!("Positive score lost its weight for {id} at month {month}"),
                 "Reduce the score range",
             ));
         }
-        let reason = if raw > cap {
-            budget = (-(i as f64 + 1.0)).mul_add(cap, 1.0);
-            scale = None;
+        let reason = if uncapped_weight > cap {
+            budget_after_caps = (-(i as f64 + 1.0)).mul_add(cap, 1.0);
+            allocation_pool = None;
             "capped"
         } else {
             "proportional"
         };
-        decision.targets.insert(id.clone(), raw.min(cap));
+        decision
+            .targets
+            .insert(id.clone(), uncapped_weight.min(cap));
         decision.reasons.insert(id.clone(), reason.into());
     }
     Ok(decision)

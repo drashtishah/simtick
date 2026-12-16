@@ -1,4 +1,4 @@
-//! Resolve the treatment before generating a path. A trial has exactly one control.
+//! Resolve the treatment before generating a path. An experiment has exactly one control.
 use crate::{Error, Result, analysis::Metric, backtest::Strategy, scenario::Scenario};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -45,8 +45,8 @@ fn invalid(field: &str, problem: impl Into<String>, hint: &str) -> Error {
     Error::new("invalid_experiment", field, problem, hint)
 }
 
-fn check_strategy(strategy: &Strategy, n: usize, at: &str) -> Result<()> {
-    strategy.validate(n).map_err(|mut e| {
+fn check_strategy(strategy: &Strategy, company_count: usize, at: &str) -> Result<()> {
+    strategy.validate(company_count).map_err(|mut e| {
         e.field = format!("{at}.{}", e.field.trim_start_matches("strategy."));
         e
     })
@@ -85,61 +85,61 @@ impl Plan {
         }
         let scenario = &self.scenario;
         scenario.validate().map_err(|e| e.at("scenario"))?;
-        let n = scenario.companies.len();
-        check_strategy(&self.control, n, "control")?;
+        let company_count = scenario.companies.len();
+        check_strategy(&self.control, company_count, "control")?;
         match &self.comparison {
             Comparison::Rule { field, variant } => {
-                check_strategy(variant, n, "comparison.variant")?;
-                let before = json!(self.control);
-                let after = json!(variant);
-                let changed: Vec<_> = before
+                check_strategy(variant, company_count, "comparison.variant")?;
+                let control_fields = json!(self.control);
+                let variant_fields = json!(variant);
+                let changed_fields: Vec<_> = control_fields
                     .as_object()
                     .unwrap()
                     .keys()
-                    .filter(|k| before[*k] != after[*k])
+                    .filter(|k| control_fields[*k] != variant_fields[*k])
                     .collect();
-                if changed != [field] {
+                if changed_fields != [field] {
                     return Err(Error::new(
                         "uncontrolled_comparison",
                         "comparison.field",
                         format!(
-                            "Declared {field:?}, observed {changed:?} after resolving defaults"
+                            "Declared {field:?}, observed {changed_fields:?} after resolving defaults"
                         ),
                         "Copy control to comparison.variant and modify exactly the declared top-level strategy field",
                     ));
                 }
                 Ok(Design {
-                    change: json!({"kind":"rule","field":field,"control":before[field],"variant":after[field]}),
+                    change: json!({"kind":"rule","field":field,"control":control_fields[field],"variant":variant_fields[field]}),
                     strategy: variant.clone(),
                     alternative: None,
                 })
             }
             Comparison::Scenario { field, values } => {
-                let mut alt = scenario.clone();
-                if values.len() != alt.phases.len() {
+                let mut variant_scenario = scenario.clone();
+                if values.len() != variant_scenario.phases.len() {
                     return Err(invalid(
                         "comparison.values",
                         "Phase count mismatch",
                         "Set one number for each phase in order",
                     ));
                 }
-                let mut old = Vec::new();
-                for (phase, value) in alt.phases.iter_mut().zip(values) {
+                let mut control_values = Vec::new();
+                for (phase, value) in variant_scenario.phases.iter_mut().zip(values) {
                     let target = match field {
                         PhaseField::CarbonPrice => &mut phase.carbon_price,
                         PhaseField::MonthlyGrowth => &mut phase.monthly_growth,
                     };
-                    old.push(*target);
+                    control_values.push(*target);
                     *target = *value;
                 }
-                if old == *values {
+                if control_values == *values {
                     return Err(invalid(
                         "comparison.values",
                         "No change",
                         "Change at least one phase value",
                     ));
                 }
-                alt.validate().map_err(|mut e| {
+                variant_scenario.validate().map_err(|mut e| {
                     // The base was valid, so this points at the overridden phase.
                     if let Some((phase, _)) = e.field.split_once('.') {
                         e.field = phase.replace("phases", "comparison.values");
@@ -147,8 +147,8 @@ impl Plan {
                     e
                 })?;
                 Ok(Design {
-                    change: json!({"kind":"scenario","field":field,"control":old,"variant":values}),
-                    alternative: Some(alt),
+                    change: json!({"kind":"scenario","field":field,"control":control_values,"variant":values}),
+                    alternative: Some(variant_scenario),
                     strategy: self.control.clone(),
                 })
             }

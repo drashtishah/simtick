@@ -84,31 +84,32 @@ fn measure(path: &Backtest, start: u32, end: u32) -> Result<Measures> {
     if records.len() < 2 {
         return Err(numeric_error());
     }
-    let opening = records[0].nav;
-    let mut peak = opening;
-    let mut drawdown = 0.0_f64;
+    let opening_nav = records[0].nav;
+    let mut peak_nav = opening_nav;
+    let mut max_drawdown = 0.0_f64;
     let mut turnover = Sum::default();
     let mut fees = Sum::default();
-    let mut hhi = Sum::default();
-    for pair in records.windows(2) {
+    let mut total_hhi = Sum::default();
+    for holding_month in records.windows(2) {
         // Concentration of positions actually held through the following return.
-        hhi.add(sum(pair[0].weights.values().map(|w| w * w)));
-        let r = &pair[1];
-        turnover.add(r.turnover);
-        fees.add(r.cost);
-        peak = peak.max(r.nav);
-        drawdown = drawdown.max(1.0 - r.nav / peak);
+        let opening_record = &holding_month[0];
+        total_hhi.add(sum(opening_record.weights.values().map(|w| w * w)));
+        let closing_record = &holding_month[1];
+        turnover.add(closing_record.turnover);
+        fees.add(closing_record.cost);
+        peak_nav = peak_nav.max(closing_record.nav);
+        max_drawdown = max_drawdown.max(1.0 - closing_record.nav / peak_nav);
     }
-    let net_return = records.last().unwrap().nav / opening - 1.0;
-    if net_return == -1.0 || drawdown == 1.0 {
+    let net_return = records.last().unwrap().nav / opening_nav - 1.0;
+    if net_return == -1.0 || max_drawdown == 1.0 {
         return Err(precision_error(
             start,
             end,
             "A positive NAV rounded to a total loss",
         ));
     }
-    let (turnover, fees, hhi) = (turnover.value(), fees.value(), hhi.value());
-    if ![net_return, turnover, fees, hhi, drawdown]
+    let (turnover, fees, total_hhi) = (turnover.value(), fees.value(), total_hhi.value());
+    if ![net_return, turnover, fees, total_hhi, max_drawdown]
         .iter()
         .all(|v| v.is_finite())
     {
@@ -117,8 +118,8 @@ fn measure(path: &Backtest, start: u32, end: u32) -> Result<Measures> {
     Ok(Measures {
         net_return,
         turnover,
-        mean_hhi: hhi / f64::from(end - start),
-        max_drawdown: drawdown,
+        mean_hhi: total_hhi / f64::from(end - start),
+        max_drawdown,
         fees,
     })
 }
@@ -137,10 +138,10 @@ pub fn compare(
     seed: u64,
     scenario: &Scenario,
     primary: Metric,
-    a: &Backtest,
-    b: &Backtest,
+    control_backtest: &Backtest,
+    variant_backtest: &Backtest,
 ) -> Result<Pair> {
-    for path in [a, b] {
+    for path in [control_backtest, variant_backtest] {
         if path.records.len() != scenario.months() as usize + 1
             || path
                 .records
@@ -157,8 +158,8 @@ pub fn compare(
         }
     }
     let period = |start, end, phase| {
-        let control = measure(a, start, end)?;
-        let variant = measure(b, start, end)?;
+        let control = measure(control_backtest, start, end)?;
+        let variant = measure(variant_backtest, start, end)?;
         let primary_delta = variant.get(primary) - control.get(primary);
         // Conservative screening heuristic, not a formal forward error bound.
         // Two enormous, nearly equal wealth paths can lose the entire contrast.
@@ -187,9 +188,9 @@ pub fn compare(
     let overall = period(0, scenario.months(), "overall".into())?;
     let mut phases = vec![];
     let mut start = 0;
-    for p in &scenario.phases {
-        let end = start + p.months;
-        phases.push(period(start, end, p.name.clone())?);
+    for phase in &scenario.phases {
+        let end = start + phase.months;
+        phases.push(period(start, end, phase.name.clone())?);
         start = end;
     }
     Ok(Pair {
@@ -212,42 +213,44 @@ pub struct Distribution {
     pub within_tolerance: usize,
 }
 
-pub fn summarize(deltas: &[f64]) -> Result<Distribution> {
-    if deltas.is_empty() || deltas.iter().any(|v| !v.is_finite()) {
+pub fn summarize(values: &[f64]) -> Result<Distribution> {
+    if values.is_empty() || values.iter().any(|v| !v.is_finite()) {
         return Err(numeric_error());
     }
-    // Center on the first difference to retain variation around a large offset.
-    let largest = deltas.iter().fold(0.0_f64, |a, x| a.max(x.abs()));
+    // Center on the first value to retain variation around a large offset.
+    let largest_abs_value = values.iter().fold(0.0_f64, |a, x| a.max(x.abs()));
     // Scale by powers of two only for extreme exponents. Divide after
     // summation so cancellation acts on the original significands.
-    let scale = if largest > 1e150 {
+    let scale = if largest_abs_value > 1e150 {
         2.0_f64.powi(512)
-    } else if largest < 1e-150 {
+    } else if largest_abs_value < 1e-150 {
         2.0_f64.powi(-512)
     } else {
         1.0
     };
-    let scaled = || deltas.iter().map(|x| x / scale);
-    let origin = deltas[0] / scale;
-    let n = deltas.len() as f64;
-    let centered_mean = sum(scaled().map(|x| x - origin)) / n;
-    let sample_sd = if deltas.len() > 1 {
+    let scaled_values = || values.iter().map(|x| x / scale);
+    let first_scaled_value = values[0] / scale;
+    let n = values.len() as f64;
+    let centered_mean = sum(scaled_values().map(|x| x - first_scaled_value)) / n;
+    let sample_sd = if values.len() > 1 {
         // hypot avoids squaring large residuals before scaling.
-        let norm = scaled().fold(0.0_f64, |acc, d| acc.hypot((d - origin) - centered_mean));
-        Some(norm / (n - 1.).sqrt() * scale)
+        let residual_norm = scaled_values().fold(0.0_f64, |acc, d| {
+            acc.hypot((d - first_scaled_value) - centered_mean)
+        });
+        Some(residual_norm / (n - 1.).sqrt() * scale)
     } else {
         None
     };
     // Try the original scale first. Rescaling a very small surviving
     // term alongside two huge opposite terms can round it away.
-    let total = sum(deltas.iter().copied());
+    let total = sum(values.iter().copied());
     let mean = if total.is_finite() {
         total / n
     } else {
-        sum(scaled()) / n * scale
+        sum(scaled_values()) / n * scale
     };
-    let mut d = Distribution {
-        count: deltas.len(),
+    let mut distribution = Distribution {
+        count: values.len(),
         mean,
         sample_sd,
         monte_carlo_se: sample_sd.map(|sd| sd / n.sqrt()),
@@ -257,20 +260,20 @@ pub fn summarize(deltas: &[f64]) -> Result<Distribution> {
         negative: 0,
         within_tolerance: 0,
     };
-    for &v in deltas {
-        d.min = d.min.min(v);
-        d.max = d.max.max(v);
-        if v > TIE {
-            d.positive += 1;
-        } else if v < -TIE {
-            d.negative += 1;
+    for &value in values {
+        distribution.min = distribution.min.min(value);
+        distribution.max = distribution.max.max(value);
+        if value > TIE {
+            distribution.positive += 1;
+        } else if value < -TIE {
+            distribution.negative += 1;
         } else {
-            d.within_tolerance += 1;
+            distribution.within_tolerance += 1;
         }
     }
-    if !d.mean.is_finite() || sample_sd.is_some_and(|s| !s.is_finite()) {
+    if !distribution.mean.is_finite() || sample_sd.is_some_and(|s| !s.is_finite()) {
         return Err(numeric_error());
     }
-    d.mean = d.mean.clamp(d.min, d.max);
-    Ok(d)
+    distribution.mean = distribution.mean.clamp(distribution.min, distribution.max);
+    Ok(distribution)
 }

@@ -22,14 +22,14 @@ pub(super) struct Streams {
 }
 
 impl Streams {
-    pub fn new(s: &Scenario, seed: u64) -> Self {
+    pub fn new(scenario: &Scenario, seed: u64) -> Self {
         let mut sectors = BTreeMap::new();
         let mut companies = BTreeMap::new();
-        for c in &s.companies {
+        for company in &scenario.companies {
             sectors
-                .entry(c.sector.clone())
-                .or_insert_with(|| (stream(seed, 1, &c.sector), 0.0));
-            companies.insert(c.id.clone(), stream(seed, 2, &c.id));
+                .entry(company.sector.clone())
+                .or_insert_with(|| (stream(seed, 1, &company.sector), 0.0));
+            companies.insert(company.id.clone(), stream(seed, 2, &company.id));
         }
         Self {
             market: stream(seed, 0, ""),
@@ -45,10 +45,13 @@ impl Streams {
         self.market.sample::<f64, _>(StandardNormal) * noise.market
     }
 
-    pub fn shocks(&mut self, c: &Company, noise: &Noise) -> (f64, f64) {
-        let rng = self.companies.get_mut(&c.id).expect("stream per company");
+    pub fn shocks(&mut self, company: &Company, noise: &Noise) -> (f64, f64) {
+        let rng = self
+            .companies
+            .get_mut(&company.id)
+            .expect("stream per company");
         (
-            self.sectors[&c.sector].1,
+            self.sectors[&company.sector].1,
             rng.sample::<f64, _>(StandardNormal) * noise.company,
         )
     }

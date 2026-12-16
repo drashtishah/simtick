@@ -81,37 +81,37 @@ pub fn run(market: &Market, strategy: &Strategy) -> Result<Backtest> {
         let month = frame.month;
         let mut pre_weights = BTreeMap::new();
         let mut pre_nav = 1.0;
-        if let Some(previous) = records.last() {
-            for (stock, old) in frame.stocks.iter().zip(&market.frames[i - 1].stocks) {
-                let weight = previous.weights[&stock.id];
+        if let Some(previous_record) = records.last() {
+            for (stock, previous_stock) in frame.stocks.iter().zip(&market.frames[i - 1].stocks) {
+                let previous_weight = previous_record.weights[&stock.id];
                 // Even an unrepresentable price relative cannot move an empty position.
-                if weight == 0.0 {
+                if previous_weight == 0.0 {
                     pre_weights.insert(stock.id.clone(), 0.0);
                     continue;
                 }
-                let relative = stock.price / old.price;
-                let value = weight * relative;
-                if !relative.is_normal() || !value.is_normal() {
+                let price_ratio = stock.price / previous_stock.price;
+                let unnormalized_weight = previous_weight * price_ratio;
+                if !price_ratio.is_normal() || !unnormalized_weight.is_normal() {
                     return Err(bad_market(
                         month,
                         "Price relative or holding outside normal numeric range",
                     ));
                 }
-                pre_weights.insert(stock.id.clone(), value);
+                pre_weights.insert(stock.id.clone(), unnormalized_weight);
             }
-            let growth = sum(pre_weights.values().copied());
-            pre_nav = previous.nav * growth;
+            let portfolio_growth_factor = sum(pre_weights.values().copied());
+            pre_nav = previous_record.nav * portfolio_growth_factor;
             if !pre_nav.is_normal() || pre_nav <= 0.0 {
                 return Err(bad_market(
                     month,
                     "Price changes took NAV outside its numeric range",
                 ));
             }
-            for value in pre_weights.values_mut() {
-                if *value > 0.0 && !(*value / growth).is_normal() {
+            for weight in pre_weights.values_mut() {
+                if *weight > 0.0 && !(*weight / portfolio_growth_factor).is_normal() {
                     return Err(bad_market(month, "Holding underflow during normalization"));
                 }
-                *value /= growth;
+                *weight /= portfolio_growth_factor;
             }
         }
         let signal_month =
