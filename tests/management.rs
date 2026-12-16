@@ -107,6 +107,20 @@ fn reject_a_destination_inside_the_source_before_creating_anything() {
         fs::create_dir(&project).unwrap();
         std::os::unix::fs::symlink(&original, project.join("runs")).unwrap();
         cli(&project, &args, false);
+        // A linked runs directory can resolve to a directory with any name.
+        let linked = dest.join("linked-project");
+        fs::create_dir(&linked).unwrap();
+        let storage = dest.join("offsite");
+        fs::rename(dest.join("runs"), &storage).unwrap();
+        std::os::unix::fs::symlink(&storage, linked.join("runs")).unwrap();
+        let through_link = linked.join("runs").join(RULE);
+        cli(
+            &through_link,
+            &["reproduce", RULE, "--from", linked.to_str().unwrap()],
+            false,
+        );
+        assert!(!through_link.join("runs").exists());
+        fs::rename(storage, dest.join("runs")).unwrap();
     }
     assert_eq!(
         cli(dest, &["verify", "--run", RULE], true)["verified"],

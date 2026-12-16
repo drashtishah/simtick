@@ -33,10 +33,12 @@ pub(super) fn resolve(destination: &Path) -> Result<PathBuf> {
     // A prior archive response contains both a project and a run path.
     // Using the latter as the next destination would alter that saved run.
     let inside_run = root.ancestors().any(|p| {
-        p.parent().is_some_and(|parent| parent.ends_with("runs"))
+        let named_run = p.parent().is_some_and(|parent| parent.ends_with("runs"))
             && p.file_name()
                 .and_then(|s| s.to_str())
-                .is_some_and(query::valid)
+                .is_some_and(query::valid);
+        // Canonicalizing a linked runs directory can erase the runs/ID prefix.
+        named_run || (p.join("manifest.json").is_file() && p.join("plan.json").is_file())
     });
     if inside_run || root.to_str().is_none() {
         return Err(invalid(destination));
