@@ -53,7 +53,7 @@ pub(super) fn load_summary(dir: &Path, id: &str, plan: &Plan) -> Result<RunSumma
     let summary: RunSummary = load(&dir.join("summary.json"))?;
     if summary.run_id != id
         || summary.variant_minus_control.count != plan.seeds.len()
-        || json!(summary.primary) != json!(plan.primary)
+        || summary.primary != plan.primary
         || summary.question != plan.question
         || summary.change != plan.validate()?.change
     {

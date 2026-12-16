@@ -118,6 +118,18 @@ fn reproduction_from_030_keeps_its_older_source_and_market() {
     assert_eq!(run["reproduction"]["same_results"], true);
     assert_eq!(read(root, &["replay", "--run", id])["pairs"], 1);
     let source = Path::new("tests/fixtures/0.2.1/searches").join(SEARCH);
+    let source_dir = source.join("runs").join(FIRST);
+    for (file, key) in [
+        ("plan.json", "source_plan_sha256"),
+        ("manifest.json", "source_manifest_sha256"),
+    ] {
+        use sha2::{Digest, Sha256};
+        let bytes = std::fs::read(source_dir.join(file)).unwrap();
+        assert_eq!(
+            run["reproduction"][key],
+            format!("{:x}", Sha256::digest(bytes))
+        );
+    }
     let comparison = read(
         root,
         &["compare", FIRST, id, "--from", source.to_str().unwrap()],

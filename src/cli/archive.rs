@@ -15,7 +15,7 @@ use std::{
 pub(super) const ENGINE: &str = env!("CARGO_PKG_VERSION");
 const GENERATOR: &str = "annual-pe-v2";
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Build {
     source_sha256: String,

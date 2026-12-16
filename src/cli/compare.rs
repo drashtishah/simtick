@@ -1,6 +1,6 @@
 //! Compare verified saved observations without replaying either engine.
 use super::{
-    archive::{Manifest, verify},
+    archive::{Build, Manifest, verify},
     io::load,
     run::load_summary,
 };
@@ -8,15 +8,27 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use simtick::{
     Error, Result,
-    analysis::{Pair, summarize},
+    analysis::{Distribution, Metric, Pair, summarize},
     experiment::Plan,
 };
 use std::{collections::BTreeSet, path::Path};
 
 #[derive(Serialize)]
+struct ComparedRun {
+    run_id: String,
+    engine: String,
+    generator: String,
+    primary: Metric,
+    seed_count: usize,
+    change: Value,
+    build: Option<Build>,
+    variant_minus_control: Distribution,
+}
+
+#[derive(Serialize)]
 pub(super) struct Report {
-    left: Value,
-    right: Value,
+    left: ComparedRun,
+    right: ComparedRun,
     pub same_plan: bool,
     changed_fields: Vec<String>,
     same_seeds: bool,
@@ -82,14 +94,18 @@ fn delta(dir: &Path, seed: u64) -> Result<f64> {
     Ok(pair.overall.primary_delta)
 }
 
-fn describe(dir: &Path, plan: &Plan, manifest: &Manifest) -> Result<Value> {
+fn describe(dir: &Path, plan: &Plan, manifest: &Manifest) -> Result<ComparedRun> {
     let summary = load_summary(dir, &manifest.run_id, plan)?;
-    Ok(json!({
-        "run_id":manifest.run_id, "engine":manifest.engine, "generator":manifest.generator,
-        "primary":plan.primary, "seed_count":plan.seeds.len(),
-        "change":summary.change, "build":manifest.build,
-        "variant_minus_control":summary.variant_minus_control
-    }))
+    Ok(ComparedRun {
+        run_id: summary.run_id,
+        engine: manifest.engine.clone(),
+        generator: manifest.generator.clone(),
+        primary: plan.primary,
+        seed_count: plan.seeds.len(),
+        change: summary.change,
+        build: manifest.build.clone(),
+        variant_minus_control: summary.variant_minus_control,
+    })
 }
 
 // Return the checked right manifest too. A reproduction extends this exact
@@ -110,10 +126,9 @@ pub(super) fn compare_runs(
     let seeds: BTreeSet<_> = a.seeds.iter().copied().collect();
     let shared = b.seeds.iter().filter(|s| seeds.contains(*s)).count();
     let same_seeds = shared == seeds.len() && shared == b.seeds.len();
-    let same_primary = left["primary"] == right["primary"];
-    let same_aggregate = same_primary
-        && same_seeds
-        && left["variant_minus_control"] == right["variant_minus_control"];
+    let same_primary = left.primary == right.primary;
+    let same_aggregate =
+        same_primary && same_seeds && left.variant_minus_control == right.variant_minus_control;
     let same_markets = same_seeds && seeds.iter().all(|&s| markets(&ma, s) == markets(&mb, s));
     let matching_pairs = b
         .seeds
