@@ -177,6 +177,21 @@ fn verify_run_and_read_variant_mean(dir: &Path, row: &Value, expected_plan: &Pla
 }
 
 pub(super) fn verify(project: &Path, id: &str) -> Result<Value> {
+    let checked = checked_result(project, id)?;
+    Ok(
+        json!({"verified":true,"search_id":id,"selected_index":checked.selected_index,
+        "replayed_runs":checked.replayed_runs}),
+    )
+}
+
+pub(super) struct CheckedSearch {
+    pub question: String,
+    pub selected_index: usize,
+    pub report: Value,
+    replayed_runs: usize,
+}
+
+pub(super) fn checked_result(project: &Path, id: &str) -> Result<CheckedSearch> {
     if !query::valid(id) {
         return Err(mismatch("search_id"));
     }
@@ -230,7 +245,10 @@ pub(super) fn verify(project: &Path, id: &str) -> Result<Value> {
     }
     verify_run_and_read_variant_mean(&dir, &saved_report["holdout"], &holdout_plan)
         .map_err(|e| e.at("holdout"))?;
-    Ok(
-        json!({"verified":true,"search_id":id,"selected_index":selected_index,"replayed_runs":discovery_rows.len()+1}),
-    )
+    Ok(CheckedSearch {
+        question: design.plan.question,
+        selected_index,
+        report: saved_report,
+        replayed_runs: discovery_rows.len() + 1,
+    })
 }

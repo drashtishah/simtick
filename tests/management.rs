@@ -67,7 +67,21 @@ fn previous_scenario_gets_a_new_portable_record_without_new_seeds() {
         cli(archive.path(), &["replay", "--run", id], true)["pairs"],
         2
     );
+    let listed = cli(archive.path(), &["history", "--details"], true);
+    assert_eq!(listed["attempts"][0]["reproduction"], *record);
+    assert_eq!(listed["attempts"][0]["histories"], 2);
     assert_eq!(sha(&original.join("manifest.json")), digest);
+    let variant = archive
+        .path()
+        .join("runs")
+        .join(id)
+        .join("7/variant_market.json");
+    fs::write(variant, "changed").unwrap();
+    let damaged = cli(archive.path(), &["history", "--details"], true);
+    let row = &damaged["attempts"][0];
+    assert_eq!(row["integrity"], "error");
+    assert!(row.get("reproduction").is_none() && row.get("variant_minus_control").is_none());
+    assert_eq!(cli(dest, &["verify", "--run", id], true)["verified"], true);
 }
 
 #[test]
@@ -135,6 +149,11 @@ fn findings_stay_with_the_source_and_broken_evidence_is_isolated() {
         );
     }
     cli(p, &["reproduce", id], false);
+    let list = cli(p, &["history", "--details"], true);
+    assert_eq!(list["attempts"].as_array().unwrap().len(), 2);
+    assert_eq!(list["attempts"][0]["integrity"], "error");
+    assert!(list["attempts"][0].get("reproduction").is_none());
+    assert_eq!(list["attempts"][1]["integrity"], "verified");
     original["sha256"]["reproduction.json"] = json!(sha(&record));
     fs::write(&manifest, original.to_string()).unwrap();
     cli(p, &["verify", "--run", id], false);

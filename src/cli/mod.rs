@@ -4,6 +4,7 @@ mod destination;
 mod examples;
 mod export;
 mod guidance;
+mod history;
 mod inspect;
 mod io;
 mod lineage;
@@ -122,7 +123,11 @@ enum Command {
         run: Option<String>,
     },
     /// List completed and failed attempts, newest first.
-    History,
+    History {
+        /// Check each run, verify completed searches and show details alongside their IDs.
+        #[arg(long)]
+        details: bool,
+    },
     /// Inspect phase results or the stock contributions at one monthly close.
     Inspect {
         #[arg(long)]
@@ -251,7 +256,8 @@ impl Cli {
             }
             Command::Archive { run_id, to } => export::archive_run(p, &run_id, to.as_deref()),
             Command::Status { run } => query::status(p, run),
-            Command::History => query::history(p),
+            Command::History { details: true } => history::details(p),
+            Command::History { details: false } => query::history(p),
             Command::Inspect { run, seed, month } => {
                 let dir = locate(&run)?;
                 let prefix = format!("{seed}/");
