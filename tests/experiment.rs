@@ -360,3 +360,11 @@ fn long_shared_history_can_precede_a_resolved_treatment() {
     assert_eq!(summarize(&[0.1; 3]).unwrap().mean, 0.1);
     assert_eq!(summarize(&[1e200, -1e200, 3e-200]).unwrap().mean, 1e-200);
 }
+
+#[test]
+fn scenario_field_must_also_be_a_string() {
+    let mut input = json!(plan());
+    input["comparison"] =
+        json!({"kind":"scenario","field":{"carbon_price":null},"values":[0.,0.,0.]});
+    assert!(serde_json::from_value::<Plan>(input).is_err());
+}

@@ -130,7 +130,13 @@ pub(super) fn checklist(plan: &Plan, run_id: Option<&RunId>) -> Value {
     if strategies.iter().any(|s| s.cap.is_some()) {
         checks.push("Check cap feasibility and redistribution at decisions, then measure drift.");
     }
-    if field == "carbon_price" {
+    if matches!(
+        &plan.comparison,
+        Comparison::Scenario {
+            field: PhaseField::CarbonPrice,
+            ..
+        }
+    ) {
         checks.push("Check absorbed annual tonnes times price, fixed multiples and floors. A fixed-share market can have the same terminal tax effect across every seed.");
     }
     if matches!(

@@ -24,12 +24,14 @@ pub struct Plan {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Comparison {
     Rule {
-        #[serde(deserialize_with = "strategy_field_name")]
+        #[serde(deserialize_with = "field_name")]
         #[schemars(with = "StrategyField")]
         field: StrategyField,
         variant: Strategy,
     },
     Scenario {
+        #[serde(deserialize_with = "field_name")]
+        #[schemars(with = "PhaseField")]
         field: PhaseField,
         values: Vec<f64>,
     },
@@ -48,11 +50,11 @@ pub enum StrategyField {
 }
 
 // Serde also accepts unit variants as objects like {"cap":null}. Plans require a string.
-fn strategy_field_name<'de, D: serde::Deserializer<'de>>(
+fn field_name<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
-) -> std::result::Result<StrategyField, D::Error> {
+) -> std::result::Result<T, D::Error> {
     use serde::de::IntoDeserializer;
-    StrategyField::deserialize(String::deserialize(deserializer)?.into_deserializer())
+    T::deserialize(String::deserialize(deserializer)?.into_deserializer())
 }
 
 impl StrategyField {
