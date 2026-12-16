@@ -108,7 +108,9 @@ pub(super) fn compare_runs(
     let shared = b.seeds.iter().filter(|s| seeds.contains(*s)).count();
     let same_seeds = shared == seeds.len() && shared == b.seeds.len();
     let same_primary = left["primary"] == right["primary"];
-    let same_aggregate = left["variant_minus_control"] == right["variant_minus_control"];
+    let same_aggregate = same_primary
+        && same_seeds
+        && left["variant_minus_control"] == right["variant_minus_control"];
     let same_markets = same_seeds && seeds.iter().all(|&s| markets(&ma, s) == markets(&mb, s));
     let matching_pairs = b
         .seeds

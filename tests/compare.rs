@@ -98,3 +98,27 @@ fn incompatible_inputs_and_unverified_evidence() {
         assert_eq!(error["error"]["code"], "evidence_mismatch");
     }
 }
+
+#[test]
+fn identical_zero_effects_still_require_the_same_measure_and_seeds() {
+    let tmp = tempfile::tempdir().unwrap();
+    let p = tmp.path();
+    let mut plan = cli(p, &["example", "cap"], true);
+    plan["comparison"]["variant"]["cap"] = json!(1.0);
+    plan["primary"] = json!("turnover");
+    let a = run(p, &plan);
+    plan["primary"] = json!("fees");
+    let b = run(p, &plan);
+    plan["seeds"] = json!([8, 20, 43]);
+    let c = run(p, &plan);
+    for ids in [[&a, &b], [&b, &c]] {
+        let report = cli(p, &["compare", ids[0], ids[1]], true);
+        assert_eq!(
+            report["left"]["variant_minus_control"],
+            report["right"]["variant_minus_control"]
+        );
+        assert_eq!(report["same_aggregate"], false);
+        assert_eq!(report["same_results"], false);
+        assert!(report["primary_delta_difference"].is_null());
+    }
+}
