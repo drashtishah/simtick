@@ -63,3 +63,26 @@ Read the [Rust guide](../../../docs/decisions/0002-rust-and-agents.md) and use t
 Check Git status and recent history. Preserve unrelated edits. Pin existing behavior with a small known-answer test before moving code. Separate a refactor from a change in behavior so either can be reverted alone. Test a failure too. For public JSON changes check schemas, examples, errors and replay compatibility together.
 
 Run the [relevant tests](../../../tests/README.md), then `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` and `cargo test --locked` for Rust changes. Keep the runtime and analysis in Rust. Use the [independent Python checks](../../../verification/README.md) for affected arithmetic, property tests for invariants, targeted mutations to test detection and Lean for suitable exact identities. Distinguish a proof of a formula from verification of the implementation. Get a fresh review of each part, reproduce findings and fix consequential issues. Inspect the staged diff, exclude private data and run output, and keep each authorized Git checkpoint focused. Explain the change, checks, remaining uncertainty and how to undo it.
+
+## Independent code review
+
+For each substantive engine change, get a fresh Codex review and by default a second, focused review through the [official Antigravity CLI](https://antigravity.google/docs/faq/) when the project owner has enabled personal subscription use. The maintainer has requested this for public Simtick code. Use only authorized material on the maintainer's own account. Keep this tooling outside the Rust runtime and CI.
+
+1. Check `agy login --status`, `agy models` and `agy usage --json` without submitting a prompt. Verify Google OAuth, plan quota in both time windows, the default account provider, no ADC override and no AI credit overages. Use the host workspace's account check if available. Prioritize media work when quota is tight. As a starting budget, defer optional code requests below half of either allowance or when already reserved for an active job. If unavailable, state the gap and proceed with independent local review. Never switch to paid APIs or add credits.
+2. Use one available model per focused review. Prefer Neon for the interactions between simulation, accounting and analysis. Carbon can check a difficult calculation. Hydrogen can review a small CLI change. Use an exact listed model identifier. For a broad change start with the riskiest assumption and relevant tests.
+3. In a clean temporary directory stage only public or explicitly cleared sources, tests and relevant diff. Exclude Git metadata, private findings, local runs and credentials. Record the reviewed revision. Start a fresh read-only task in that directory. For example, set `model` to the checked slug and use the following command.
+
+```sh
+agy --sandbox --settings '{"modelProvider":"","useG1Credits":false}' \
+  --model "${model:?choose an available model}" --output-format json \
+  --disable-slash-commands --print-timeout 300s \
+  -p 'Inspect the staged Rust sources and tests using built-in readers only. No edits, shell or network. Trace the first period after a phase boundary. Report up to two correctness issues with file, function, counterexample and expected result. Distinguish assumptions from bugs. If clean, name the most valuable missing test.'
+```
+
+4. Check the exit code, JSON status, reviewed scope and actual response. A timeout or empty answer is inconclusive. Never treat a clean review as proof. Reproduce substantive claims with a local failing test or independent calculation before changing code. Save the outcome, disagreements, coverage gaps and tests in the checkpoint notes without private session metadata.
+
+## Leave a review trail in Git
+
+Start a resumed task with `git status --short`, `git log -p -- docs/reviews` and the relevant module history. Write one dated Markdown record per substantive review in `docs/reviews/`. Use [the first review](../../../docs/reviews/2026-12-16-engine.md) as an example. Record the question, exact base SHA and any local diff, material made available, actual reviewer and scope, exclusions, findings, disagreements, failed attempts, accepted and rejected suggestions with reasons, reproduction commands, verification results, links to fix commits and remaining work. Keep it factual and omit account data, raw sessions and private inputs.
+
+Commit each independently reversible change with a descriptive subject. Use the body to explain why, who or what found the issue, what changed and how it was checked. Publish the review note as a follow-up that links those commits. Even a clean or inconclusive review deserves a short record. Check staged paths and never fold unrelated edits into the checkpoint.

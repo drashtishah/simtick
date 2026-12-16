@@ -59,3 +59,5 @@ The included inputs are illustrative. Simulated frequencies describe this model.
 | CLI, evidence and review prompts | [Agent workflow](src/cli/README.md) |
 
 Run `cargo test --locked` for the [Rust checks](tests/README.md). For independent arithmetic, mutation testing and formal proofs, see [verification](verification/README.md). See [design decisions](docs/decisions/) and the [build lessons](docs/lessons/README.md) for the reasoning behind each part.
+
+[Review history](docs/reviews/) records what was inspected, what the reviewers found, which changes followed and what remains open. Start with [the generator and backtester review](docs/reviews/2026-12-16-engine.md). Use `git log --format=full -- docs/reviews tests` to trace the decisions and evidence.
