@@ -149,19 +149,54 @@ impl Expr {
         let value = match self {
             Self::Price => s.price,
             Self::Shares => s.shares,
-            Self::MarketCap => s.price * s.shares,
+            Self::MarketCap => product(s.price, s.shares)?,
             Self::Revenue => s.revenue,
             Self::CarbonCost => s.carbon_cost,
             Self::Earnings => s.earnings,
             Self::Constant(c) => *c,
             Self::Add(p) => p[0].eval(s)? + p[1].eval(s)?,
             Self::Sub(p) => p[0].eval(s)? - p[1].eval(s)?,
-            Self::Mul(p) => p[0].eval(s)? * p[1].eval(s)?,
-            Self::Div(p) => p[0].eval(s)? / p[1].eval(s)?,
+            Self::Mul(p) => product(p[0].eval(s)?, p[1].eval(s)?)?,
+            Self::Div(p) => {
+                let numerator = p[0].eval(s)?;
+                let quotient = numerator / p[1].eval(s)?;
+                if numerator != 0.0 && quotient == 0.0 {
+                    return None;
+                }
+                quotient
+            }
             Self::Min(p) => p[0].eval(s)?.min(p[1].eval(s)?),
             Self::Max(p) => p[0].eval(s)?.max(p[1].eval(s)?),
         };
-        value.is_finite().then_some(value)
+        (value == 0.0 || value.is_normal()).then_some(value)
+    }
+}
+
+fn product(a: f64, b: f64) -> Option<f64> {
+    let value = a * b;
+    (value != 0.0 || a == 0.0 || b == 0.0).then_some(value)
+}
+
+// Scan strictly sorted groups from the top. The largest score in each
+// group anchors membership, so chained near ties cannot move the cutoff.
+// Resolve only the split group by ID and restore raw order for capping.
+fn resolve_cutoff(ranked: &mut [(&String, f64)], k: usize) {
+    if k >= ranked.len() {
+        return;
+    }
+    let mut start = 0;
+    while start < k {
+        let largest = ranked[start].1;
+        let tolerance = 8.0 * f64::EPSILON * largest;
+        let mut end = start + 1;
+        while end < ranked.len() && largest - ranked[end].1 <= tolerance {
+            end += 1;
+        }
+        if end > k {
+            ranked[start..end].sort_by_key(|r| r.0);
+            ranked[start..k].sort_by(|a, b| b.1.total_cmp(&a.1));
+        }
+        start = end;
     }
 }
 
@@ -185,18 +220,11 @@ pub(super) fn decide(stocks: &[Stock], rule: &Strategy, month: u32) -> Result<De
             invalid(
                 "weighting",
                 format!("Undefined score for {} at month {month}", stock.id),
-                "Check for zero denominators and overflow",
+                "Check for zero denominators, overflow or underflow. Rescale the inputs",
             )
         })?;
         decision.scores.insert(stock.id.clone(), score);
         decision.targets.insert(stock.id.clone(), 0.0);
-        if score == 0.0 && matches!(rule.weighting, Weighting::Market) {
-            return Err(invalid(
-                "weighting",
-                "Market cap underflow",
-                "Reduce the price or share-count range",
-            ));
-        }
         if score > 0.0 {
             ranked.push((&stock.id, score));
         } else {
@@ -207,6 +235,7 @@ pub(super) fn decide(stocks: &[Stock], rule: &Strategy, month: u32) -> Result<De
     }
     ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(b.0)));
     if let Some(k) = rule.top_k {
+        resolve_cutoff(&mut ranked, k);
         for (id, _) in ranked.iter().skip(k) {
             decision
                 .reasons
@@ -245,7 +274,7 @@ pub(super) fn decide(stocks: &[Stock], rule: &Strategy, month: u32) -> Result<De
     for (i, (id, score)) in ranked.into_iter().enumerate() {
         let (available, total) = *scale.get_or_insert((budget, suffix[i]));
         let raw = available * (score / total);
-        if raw <= 0.0 {
+        if !raw.is_normal() || raw <= 0.0 {
             return Err(invalid(
                 "weighting",
                 format!("Positive score lost its weight for {id} at month {month}"),

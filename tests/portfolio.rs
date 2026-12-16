@@ -201,3 +201,54 @@ fn a_market_portfolio_preserves_units_across_the_full_history() {
         close(record.turnover, 0.);
     }
 }
+
+#[test]
+fn identical_earnings_yields_do_not_trigger_switches() {
+    let mut s: simtick::scenario::Scenario =
+        serde_json::from_str(include_str!("../scenarios/carbon.json")).unwrap();
+    s.companies.truncate(2);
+    let rule: Strategy = serde_json::from_value(json!({
+        "weighting":{"score":{"div":["earnings","market_cap"]}},"top_k":1
+    }))
+    .unwrap();
+    for _ in 0..2 {
+        let market = simtick::generator::generate(&s, 7).unwrap();
+        for row in run(&market, &rule).unwrap().records {
+            assert_eq!(row.weights["forge"], 1.);
+            assert_eq!(row.turnover, 0.);
+            assert_eq!(row.cost, 0.);
+        }
+        s.companies.reverse();
+    }
+}
+
+#[test]
+fn ranking_groups_have_a_fixed_anchor_and_keep_original_scores() {
+    let rule = Strategy {
+        top_k: Some(1),
+        ..Default::default()
+    };
+    let eps = f64::EPSILON;
+    // Adjacent gaps are small, but the endpoints are too far apart for a tie.
+    for scale in [1e-150, 1., 1e150] {
+        let prices = [scale, (1. + 6. * eps) * scale, (1. + 12. * eps) * scale];
+        let book = run(&history(&[&prices]), &rule).unwrap();
+        assert_eq!(book.records[0].weights["S1"], 1.);
+        assert_eq!(book.records[0].scores["S2"], prices[2]);
+    }
+}
+
+#[test]
+fn tiny_but_normal_scores_survive_and_underflow_is_an_error() {
+    for op in [
+        json!({"mul":["price",{"constant":1e-300}]}),
+        json!({"div":["price",{"constant":1e300}]}),
+    ] {
+        let rule: Strategy = serde_json::from_value(json!({"weighting":{"score":op}})).unwrap();
+        let row = &run(&history(&[&[2., 1.]]), &rule).unwrap().records[0];
+        close(row.weights["S0"], 2. / 3.);
+        for tiny in [1e-10, 1e-25] {
+            assert!(run(&history(&[&[tiny, 1.]]), &rule).is_err());
+        }
+    }
+}

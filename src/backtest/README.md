@@ -32,6 +32,12 @@ The empty strategy `{}` defaults to market capitalization weights, monthly decis
 - Nest two operands under `add`, `sub`, `mul`, `div`, `min` or `max`. For example, `{"min":[{"constant":1},{"max":["earnings",{"constant":0}]}]}` gives weight score 1 for earnings of at least one unit. Expressions allow 16 levels and 255 nodes. Division by zero or a nonfinite result stops the run.
 - Exclude nonpositive scores. Keep the largest positive scores up to the requested count, breaking ties by ascending stock ID. Weight by score. When the largest allocation exceeds the cap, fix it at the cap and divide the remainder proportionally among the rest. Repeat until every weight fits. A 40% cap needs at least three eligible stocks at each decision. If full investment becomes impossible the run fails.
 
+### When two scores differ in the last digit
+
+Since 0.2.1, scan descending positive scores in groups. The highest remaining score starts a group. Include following scores within `8 × f64::EPSILON` of that leader in relative terms. Never extend the group by comparing adjacent pairs. If a group straddles the last available slot, give its slots to the lowest IDs. Keep the raw scores for evidence and proportional allocation. This is an explicit ranking convention. It can merge genuine differences of about 1.8 parts in a quadrillion. It cannot restore precision already lost inside a formula. Subnormal intermediate scores and nonzero products or ratios that underflow to zero fail the run.
+
+For example, two companies trading at 12 times earnings both yield 1/12. At seed 7 their calculated yields can differ at the last digit. The one-slot rule now keeps Forge over Kiln. Reproduce with `cargo test --test portfolio identical_earnings_yields`.
+
 ## Read the records
 
 [The engine](mod.rs) checks the history for consecutive months from zero and stable stock IDs in the same order. [The rule evaluator](rules.rs) sees only a stock from the signal month. Join a record to its original market frame by month and stock ID to recover the inputs.
