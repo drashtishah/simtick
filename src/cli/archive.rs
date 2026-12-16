@@ -1,6 +1,9 @@
 //! An allowlist of files covers each experiment. Reviews can grow separately.
-use super::io::{disk, encode, hash, load, save};
-use serde::{Deserialize, Serialize};
+use super::io::{disk, encode, hash, save};
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{Error as _, MapAccess, Visitor},
+};
 use simtick::{Error, Result, experiment::Plan};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -27,6 +30,12 @@ impl Build {
             target: env!("SIMTICK_TARGET").into(),
         }
     }
+
+    fn well_formed(&self) -> bool {
+        self.source_sha256.len() == 64
+            && self.source_sha256.bytes().all(|b| b.is_ascii_hexdigit())
+            && !self.target.trim().is_empty()
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -36,7 +45,52 @@ pub(super) struct Manifest {
     pub engine: String,
     pub generator: String,
     pub build: Option<Build>,
+    #[serde(deserialize_with = "unique_hashes")]
     pub sha256: BTreeMap<String, String>,
+}
+
+// A normal map silently replaces a previous checksum for the same path.
+// Check each key while the JSON reader can still see both occurrences.
+fn unique_hashes<'de, D: Deserializer<'de>>(
+    reader: D,
+) -> std::result::Result<BTreeMap<String, String>, D::Error> {
+    struct Hashes;
+    impl<'de> Visitor<'de> for Hashes {
+        type Value = BTreeMap<String, String>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("one checksum per evidence path")
+        }
+
+        fn visit_map<A: MapAccess<'de>>(
+            self,
+            mut map: A,
+        ) -> std::result::Result<Self::Value, A::Error> {
+            let mut hashes = BTreeMap::new();
+            while let Some((path, digest)) = map.next_entry()? {
+                if hashes.insert(path, digest).is_some() {
+                    return Err(A::Error::custom("duplicate evidence path"));
+                }
+            }
+            Ok(hashes)
+        }
+    }
+    reader.deserialize_map(Hashes)
+}
+
+fn read_manifest(path: &Path) -> Result<Manifest> {
+    let bytes = fs::read(path).map_err(|e| disk(path, e))?;
+    let invalid = || mismatch("manifest.json");
+    let manifest: Manifest = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+    // Serde also accepts positional arrays for structs. Only inspect the JSON
+    // shape if an array is possible. A bracket inside a string is harmless.
+    if bytes.contains(&b'[') {
+        let raw: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+        if !raw.is_object() || (manifest.build.is_some() && !raw["build"].is_object()) {
+            return Err(invalid());
+        }
+    }
+    Ok(manifest)
 }
 
 pub(super) struct Archive<'a> {
@@ -102,12 +156,13 @@ pub(super) fn verify_selected(
     id: &str,
     include: impl Fn(&str) -> bool,
 ) -> Result<(Plan, Manifest)> {
-    let manifest: Manifest = load(&dir.join("manifest.json"))?;
+    let manifest = read_manifest(&dir.join("manifest.json"))?;
     let legacy = manifest.engine == "0.2.0"
         && manifest.generator == "annual-pe-v1"
         && manifest.build.is_none();
-    let current =
-        manifest.engine == ENGINE && manifest.generator == GENERATOR && manifest.build.is_some();
+    let current = manifest.engine == ENGINE
+        && manifest.generator == GENERATOR
+        && manifest.build.as_ref().is_some_and(Build::well_formed);
     if manifest.run_id != id || !(current || legacy) {
         return Err(mismatch("manifest.json"));
     }

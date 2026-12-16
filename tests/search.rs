@@ -328,6 +328,67 @@ fn rehashing_cannot_disguise_a_different_selection_record() {
 }
 
 #[test]
+fn a_matching_digest_cannot_hide_an_invalid_manifest() {
+    let tmp = tempdir().unwrap();
+    let p = tmp.path();
+    let mut design = cli(p, &["search", "--example"], true);
+    design["holdout_count"] = json!(1);
+    declare(p, &design);
+    let trial = cli(p, &["search", "design.json"], true);
+    let dir = Path::new(trial["project"].as_str().unwrap());
+    let verify = ["search", "--verify", trial["search_id"].as_str().unwrap()];
+    let id = trial["result"]["holdout"]["run_id"].as_str().unwrap();
+    let file = dir.join("runs").join(id).join("manifest.json");
+    let original = fs::read_to_string(&file).unwrap();
+    let manifest = read(&file);
+    let build = &manifest["build"];
+    let positional_build = json!([build["source_sha256"], build["revision"], build["target"]]);
+    let mut changed = manifest.clone();
+    changed["build"] = positional_build;
+    let positional = json!([
+        id,
+        manifest["engine"],
+        manifest["generator"],
+        build,
+        manifest["sha256"]
+    ]);
+    // Keep the correct plan hash last. An ordinary map would drop the first one.
+    let duplicate = original.replacen(
+        r#""plan.json":"#,
+        &format!(r#""plan.json":"{}","plan.json":"#, "0".repeat(64)),
+        1,
+    );
+    let single = ["verify", "--run", id];
+    cli(dir, &single, true);
+    let edit_build = |key: &str, value: &str| {
+        let mut edited = manifest.clone();
+        edited["build"][key] = json!(value);
+        edited.to_string()
+    };
+    for edited in [
+        duplicate.replacen("plan.json", r"plan\u002ejson", 1),
+        duplicate,
+        positional.to_string(),
+        changed.to_string(),
+        edit_build("source_sha256", "bad"),
+        edit_build("source_sha256", &"g".repeat(64)),
+        edit_build("target", " "),
+    ] {
+        let mut report = trial["result"].clone();
+        report["holdout"]["manifest_sha256"] =
+            json!(format!("{:x}", Sha256::digest(edited.as_bytes())));
+        fs::write(&file, edited).unwrap();
+        fs::write(dir.join("result.json"), report.to_string()).unwrap();
+        let error = &cli(p, &verify, false)["error"];
+        assert_eq!(error["field"], "holdout.manifest.json");
+        assert_eq!(cli(dir, &single, false)["error"]["field"], "manifest.json");
+    }
+    fs::write(file, original).unwrap();
+    fs::write(dir.join("result.json"), trial["result"].to_string()).unwrap();
+    cli(p, &verify, true);
+}
+
+#[test]
 fn reject_ambiguous_selections_and_damaged_manifest_metadata() {
     let tmp = tempdir().unwrap();
     let p = tmp.path();
@@ -346,7 +407,8 @@ fn reject_ambiguous_selections_and_damaged_manifest_metadata() {
     let id = trial["result"]["discovery"][0]["run_id"].as_str().unwrap();
     let file = dir.join("runs").join(id).join("manifest.json");
     let mut manifest = read(&file);
-    manifest["build"]["source_sha256"] = json!("bad");
+    // The digest is well formed, but no longer matches the selection's manifest hash.
+    manifest["build"]["source_sha256"] = json!("0".repeat(64));
     fs::write(file, manifest.to_string()).unwrap();
     assert_eq!(cli(p, &args, false)["error"]["code"], "evidence_mismatch");
 }

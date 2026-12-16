@@ -325,6 +325,12 @@ fn different_builds_cannot_be_mixed_in_a_fee_study() {
     let id = result["run_id"].as_str().unwrap();
     let path = p.0.path().join("runs").join(id).join("manifest.json");
     let mut manifest: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    // A bracket in a string is not a positional record. Verification accepts
+    // another target, though a fee comparison requires the current build.
+    let mut alternate = manifest.clone();
+    alternate["build"]["target"] = json!("test[target]");
+    fs::write(&path, serde_json::to_vec_pretty(&alternate).unwrap()).unwrap();
+    assert_eq!(p.call(&["verify", "--run", id])["verified"], true);
     manifest["build"]["source_sha256"] = json!("0".repeat(64));
     for legacy in [false, true] {
         if legacy {
@@ -332,7 +338,7 @@ fn different_builds_cannot_be_mixed_in_a_fee_study() {
             manifest["engine"] = json!("0.2.0");
             manifest["generator"] = json!("annual-pe-v1");
         }
-        fs::write(&path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+        fs::write(&path, serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
         assert_eq!(p.call(&["verify", "--run", id])["verified"], true);
         assert_eq!(
             p.invoke(&["cost-sensitivity", "--run", id], Value::Null, false)["error"]["code"],
