@@ -135,3 +135,26 @@ fn opening_and_phase_growth_are_visible_in_realized_sales() {
         }
     }
 }
+
+#[test]
+fn unexpected_charge_has_a_fixed_dollar_effect_above_the_floor() {
+    let mut s = example();
+    s.companies[2].pass_through = 1.0;
+    for seed in [0, 7, 19, 42] {
+        let charged = generate(&s, seed).unwrap();
+        let mut baseline = s.clone();
+        for p in &mut baseline.phases {
+            p.carbon_price = 0.0;
+        }
+        let free = generate(&baseline, seed).unwrap();
+        assert_eq!(charged.frames[..7], free.frames[..7]);
+        for (a, b) in charged.frames.iter().zip(free.frames.iter()).skip(7) {
+            for ((x, y), company) in a.stocks.iter().zip(&b.stocks).zip(&s.companies) {
+                assert!(!x.floor_applied && !y.floor_applied);
+                let gap = company.tonnes * 50. * (1. - company.pass_through) * company.pe
+                    / company.shares;
+                assert!((y.price - x.price - gap).abs() < 1e-12);
+            }
+        }
+    }
+}
