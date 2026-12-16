@@ -12,6 +12,8 @@ The [search verification review](search-verification.md) shows how an ambiguous 
 
 The [architecture review](architecture.md) follows one company through the Rust modules and compares two edits against the same saved experiment.
 
+The [naming review](naming.md) looks at where a beginner might confuse a company with a sales shock or the two sides of a comparison.
+
 Paths in this table start at the repository root. The links go to the detailed reviews.
 
 | Review | Implementation and tests | Evidence and disposition |
