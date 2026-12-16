@@ -17,7 +17,7 @@ pub(super) fn capabilities() -> Value {
             "capabilities", "example [cap|carbon|custom|lag]", "schema [--scenario|--search]", "generate [SCENARIO] --seed S [--month M | --full]", "validate PLAN",
             "search --example", "search FILE [--validate]", "search --verify SEARCH_ID",
             "review --plan PLAN", "run PLAN", "status [--run ID]", "history", "cost-sensitivity [--run ID] [--cost-bps BPS]",
-            "compare LEFT RIGHT [--from DIR]", "archive RUN_ID [--to DIR]",
+            "reproduce RUN_ID [--from DIR]", "compare LEFT RIGHT [--from DIR]", "archive RUN_ID [--to DIR]",
             "review --run ID [--blind]", "inspect --run ID --seed S [--month M]",
             "logs --run ID [--seed S] [--month M] [--event E] [--severity L] [--limit N] [--offset N]",
             "verify --run ID [--regenerate]", "replay --run ID", "answer --run ID FILE"
@@ -56,11 +56,12 @@ pub(super) fn capabilities() -> Value {
             "research_director":"Name the strongest defensible claim, the result that could reverse it and the evidence missing for a stronger claim. Separate concentration from performance and loss from underperformance.",
             "sources":"https://github.com/drashtishah/simtick/tree/main/docs/reviews/2026-12-16"
         },
-        "reproduction":"verify checks saved hashes. Add --regenerate to rebuild markets from plan and seeds. replay recomputes using saved markets. Preserve the original version, source digest, platform and run ID.",
+        "reproduction":"verify checks saved hashes. Add --regenerate to rebuild markets from plan and seeds. replay recomputes using saved markets. reproduce makes a new run with the original plan and seeds, compares it to the source and records the source manifest digest. Reused seeds provide no fresh test. compare reads two verified runs. archive copies a run with its findings into a separate project.",
         "review": "Use --blind to reason before reading prior findings. Omit --blind to see saved answers and outstanding questions. Use the answer_format template and cite manifest.json or paths under its sha256 key.",
         "logging": "Filter event by initial, hold or rebalance and severity by info or warning. A failed simulation has a separate failure.json accessible with status. The history command lists search folders separately. A saved result still needs verification.",
         "evidence": [
             "runs/ID/{plan,summary,manifest,review}.json",
+            "runs/ID/reproduction.json (reproductions only)",
             "runs/ID/SEED/{market,control,variant,pair}.json",
             "runs/ID/SEED/variant_market.json (scenario only)",
             "runs/ID/SEED/events.jsonl"

@@ -114,40 +114,15 @@ fn default_destination(project: &Path) -> Result<PathBuf> {
     Ok(parent.join(name))
 }
 
-// Resolve existing ancestors (including aliases and ..) before writing any
-// missing component. Relative --to paths are relative to the caller's cwd.
 fn prepare(project: &Path, destination: &Path) -> Result<PathBuf> {
-    if destination.as_os_str().is_empty() {
-        return Err(bad_destination(destination));
-    }
-    let absolute = std::path::absolute(destination).map_err(|e| disk(destination, e))?;
-    let mut ancestor = absolute.as_path();
-    while !ancestor.try_exists().map_err(|e| disk(ancestor, e))? {
-        if ancestor.file_name().is_none() {
-            return Err(bad_destination(destination));
+    let root = super::destination::resolve(destination).map_err(|mut error| {
+        if error.code == "project_destination" {
+            error = bad_destination(destination);
         }
-        ancestor = ancestor
-            .parent()
-            .ok_or_else(|| bad_destination(destination))?;
-    }
-    let mut root = ancestor.canonicalize().map_err(|e| disk(ancestor, e))?;
-    if ancestor != absolute {
-        root.push(absolute.strip_prefix(ancestor).unwrap());
-    }
+        error
+    })?;
     let runs = root.join("runs");
-    // A prior archive response contains both a project and a run path.
-    // Using the latter as the next destination would alter that saved run.
-    let inside_run = root.ancestors().any(|p| {
-        p.parent().is_some_and(|parent| parent.ends_with("runs"))
-            && p.file_name()
-                .and_then(|s| s.to_str())
-                .is_some_and(query::valid)
-    });
-    if inside_run
-        || root.to_str().is_none()
-        || root.starts_with(project)
-        || runs.starts_with(project)
-    {
+    if root.starts_with(project) || runs.starts_with(project) {
         return Err(bad_destination(destination));
     }
     fs::create_dir_all(&runs).map_err(|e| disk(&runs, e))?;

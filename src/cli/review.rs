@@ -59,6 +59,10 @@ fn check(answer: &Answer, review: &Value, manifest: &Manifest) -> Result<()> {
 }
 
 pub(super) fn report(dir: &Path, id: &str, blind: bool) -> Result<Value> {
+    checked_report(dir, id, blind).map(|(report, _)| report)
+}
+
+pub(super) fn checked_report(dir: &Path, id: &str, blind: bool) -> Result<(Value, Manifest)> {
     let mut answers: Vec<Answer> = vec![];
     let path = dir.join("answers");
     if !blind && path.try_exists().map_err(|e| disk(&path, e))? {
@@ -96,11 +100,12 @@ pub(super) fn report(dir: &Path, id: &str, blind: bool) -> Result<Value> {
         .filter_map(|q| q["id"].as_str())
         .filter(|id| !done.contains(id))
         .collect();
-    Ok(
+    Ok((
         json!({"run_id":manifest.run_id,"version":review["version"],"questions":review["questions"],"blind":blind,"answers":answers,"unanswered":pending,
         "note":"Findings are human or agent judgments. An answer does not certify correctness.",
         "allowed_evidence":"manifest.json or any relative path listed in manifest.sha256","answer_format":{"question_id":"","reviewer":"","finding":"","evidence":[]}}),
-    )
+        manifest,
+    ))
 }
 
 pub(super) fn answer(dir: &Path, id: &str, file: &Path) -> Result<Value> {

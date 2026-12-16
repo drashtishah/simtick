@@ -219,13 +219,24 @@ fn execute(mut archive: Archive<'_>, plan: &Plan, design: &Design) -> Result<Run
 }
 
 pub(super) fn run(project: &Path, plan: Plan) -> Result<RunSummary> {
+    publish(project, plan, |_, _| Ok(())).map(|(summary, ())| summary)
+}
+
+// A reproduction needs the finished numerical evidence for its comparison.
+// Publish it only after the extra work succeeds, using the same failure path.
+pub(super) fn publish<T>(
+    project: &Path,
+    plan: Plan,
+    before_publish: impl FnOnce(&Path, &str) -> Result<T>,
+) -> Result<(RunSummary, T)> {
     let design = plan.validate()?;
     let id = stamp()?;
     let runs = project.join("runs");
     fs::create_dir_all(&runs).map_err(|e| disk(&runs, e))?;
     let tmp = runs.join(format!(".pending-{id}"));
     fs::create_dir(&tmp).map_err(|e| disk(&tmp, e))?;
-    let result = execute(Archive::new(&tmp, &id, false), &plan, &design);
+    let result = execute(Archive::new(&tmp, &id, false), &plan, &design)
+        .and_then(|summary| before_publish(&tmp, &id).map(|extra| (summary, extra)));
     if let Err(error) = &result {
         let failed = project.join("failures");
         let record_failure = || -> Result<()> {

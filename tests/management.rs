@@ -1,0 +1,148 @@
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{fs, path::Path, process::Command};
+
+const PREVIOUS: &str = "tests/fixtures/0.2.1";
+const SOURCE: &str = "01797420463912304000-53518";
+const SEARCH: &str = "tests/fixtures/0.2.1/searches/01797420182697340000-51526";
+const RULE: &str = "01797420182697905000-51526";
+
+fn cli(project: &Path, args: &[&str], success: bool) -> Value {
+    let out = Command::new(env!("CARGO_BIN_EXE_simtick"))
+        .arg("--project")
+        .arg(project)
+        .args(args)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.success(), success, "{args:?} {out:?}");
+    serde_json::from_slice(if success { &out.stdout } else { &out.stderr }).unwrap()
+}
+
+fn sha(path: &Path) -> String {
+    format!("{:x}", Sha256::digest(fs::read(path).unwrap()))
+}
+
+#[test]
+fn previous_scenario_gets_a_new_portable_record_without_new_seeds() {
+    let work = tempfile::tempdir().unwrap();
+    let dest = work.path();
+    let original = Path::new(PREVIOUS).join("runs").join(SOURCE);
+    let digest = sha(&original.join("manifest.json"));
+    let result = cli(dest, &["reproduce", SOURCE, "--from", PREVIOUS], true);
+    let id = result["run_id"].as_str().unwrap();
+    let record = &result["reproduction"];
+    assert_ne!(SOURCE, id);
+    assert_eq!(record["source_run_id"], SOURCE);
+    assert_eq!(record["run_id"], id);
+    assert_eq!(record["source_manifest_sha256"], digest);
+    assert_eq!(
+        record["source_plan_sha256"],
+        sha(&original.join("plan.json"))
+    );
+    assert_eq!(record["source_engine"], "0.2.1");
+    for field in ["same_plan", "same_markets", "same_results"] {
+        assert_eq!(record[field], true);
+    }
+    assert_eq!(record["primary_delta_difference"]["max_absolute"], 0.0);
+    assert_eq!(result["next_argv"][0][2], json!(dest));
+    let compare = cli(dest, &["compare", SOURCE, id, "--from", PREVIOUS], true);
+    assert_eq!(compare["same_results"], true);
+    assert_eq!(compare["changed_fields"], json!([]));
+    assert_eq!(compare["right"]["engine"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(
+        cli(dest, &["status", "--run", id], true)["reproduction"],
+        *record
+    );
+    assert_eq!(
+        cli(dest, &["verify", "--run", id, "--regenerate"], true)["regenerated_markets"],
+        4
+    );
+    let archive = tempfile::tempdir().unwrap();
+    cli(
+        dest,
+        &["archive", id, "--to", archive.path().to_str().unwrap()],
+        true,
+    );
+    assert_eq!(
+        cli(archive.path(), &["replay", "--run", id], true)["pairs"],
+        2
+    );
+    assert_eq!(sha(&original.join("manifest.json")), digest);
+}
+
+#[test]
+fn reject_a_destination_inside_the_source_before_creating_anything() {
+    let work = tempfile::tempdir().unwrap();
+    let dest = work.path();
+    cli(
+        Path::new(SEARCH),
+        &["archive", RULE, "--to", dest.to_str().unwrap()],
+        true,
+    );
+    let original = dest.join("runs").join(RULE);
+    let args = ["reproduce", RULE, "--from", dest.to_str().unwrap()];
+    cli(&original, &args, false);
+    assert!(!original.join("runs").exists());
+    #[cfg(unix)]
+    {
+        let link = dest.join("alias");
+        std::os::unix::fs::symlink(&original, &link).unwrap();
+        cli(&link.join("nested"), &args, false);
+        assert!(!original.join("nested").exists());
+        let project = dest.join("other");
+        fs::create_dir(&project).unwrap();
+        std::os::unix::fs::symlink(&original, project.join("runs")).unwrap();
+        cli(&project, &args, false);
+    }
+    assert_eq!(
+        cli(dest, &["verify", "--run", RULE], true)["verified"],
+        true
+    );
+}
+
+#[test]
+fn findings_stay_with_the_source_and_broken_evidence_is_isolated() {
+    let work = tempfile::tempdir().unwrap();
+    let p = work.path();
+    cli(
+        Path::new(SEARCH),
+        &["archive", RULE, "--to", p.to_str().unwrap()],
+        true,
+    );
+    let question = cli(p, &["review", "--run", RULE], true)["questions"][0]["id"].clone();
+    let finding = json!({"question_id":question,"reviewer":"Reader","finding":"Check first weights","evidence":["7/pair.json"]});
+    let file = p.join("finding.json");
+    fs::write(&file, finding.to_string()).unwrap();
+    cli(p, &["answer", "--run", RULE, file.to_str().unwrap()], true);
+    let child = cli(p, &["reproduce", RULE], true);
+    let id = child["run_id"].as_str().unwrap();
+    assert_eq!(
+        cli(p, &["review", "--run", RULE], true)["answers"],
+        json!([finding])
+    );
+    assert_eq!(cli(p, &["review", "--run", id], true)["answers"], json!([]));
+    let dir = p.join("runs").join(id);
+    let record = dir.join("reproduction.json");
+    let manifest = dir.join("manifest.json");
+    let mut original: Value = serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
+    assert_eq!(original["sha256"]["reproduction.json"], sha(&record));
+    let content = fs::read(&record).unwrap();
+    fs::write(&record, "{}").unwrap();
+    for command in ["verify", "status", "replay"] {
+        assert_eq!(
+            cli(p, &[command, "--run", id], false)["error"]["code"],
+            "evidence_mismatch"
+        );
+    }
+    cli(p, &["reproduce", id], false);
+    original["sha256"]["reproduction.json"] = json!(sha(&record));
+    fs::write(&manifest, original.to_string()).unwrap();
+    cli(p, &["verify", "--run", id], false);
+    original["sha256"]
+        .as_object_mut()
+        .unwrap()
+        .remove("reproduction.json");
+    fs::write(&manifest, original.to_string()).unwrap();
+    fs::write(&record, content).unwrap();
+    cli(p, &["verify", "--run", id], false);
+}

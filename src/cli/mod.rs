@@ -1,10 +1,12 @@
 mod archive;
 mod compare;
+mod destination;
 mod examples;
 mod export;
 mod guidance;
 mod inspect;
 mod io;
+mod lineage;
 mod query;
 mod review;
 mod run;
@@ -91,6 +93,13 @@ enum Command {
         /// Second one-way trading cost in basis points.
         #[arg(long, default_value_t = 25.0)]
         cost_bps: f64,
+    },
+    /// Generate a new run from the exact saved plan and seeds, then compare results.
+    Reproduce {
+        run_id: String,
+        /// Read the original from a different project. Write the new run under --project.
+        #[arg(long, value_name = "DIR")]
+        from: Option<PathBuf>,
     },
     /// Compare two saved runs. Differences use right minus left on the same seeds.
     Compare {
@@ -227,6 +236,9 @@ impl Cli {
             }
             Command::CostSensitivity { run, cost_bps } => {
                 sensitivity::sensitivity(p, run, cost_bps)
+            }
+            Command::Reproduce { run_id, from } => {
+                lineage::reproduce(p, from.as_deref().unwrap_or(p), &run_id)
             }
             Command::Compare { left, right, from } => {
                 let report = compare::compare_runs(

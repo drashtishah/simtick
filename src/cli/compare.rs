@@ -4,7 +4,7 @@ use super::{
     io::load,
     run::load_summary,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use simtick::{
     Error, Result,
@@ -32,7 +32,8 @@ pub(super) struct Report {
     scope: &'static str,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Difference {
     pub mean_right_minus_left: f64,
     pub max_absolute: f64,

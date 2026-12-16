@@ -1,5 +1,6 @@
 //! An allowlist of files covers each experiment. Reviews can grow separately.
 use super::io::{disk, encode, hash, save};
+use super::lineage;
 use serde::{
     Deserialize, Deserializer, Serialize,
     de::{Error as _, MapAccess, Visitor},
@@ -47,6 +48,9 @@ pub(super) struct Manifest {
     pub build: Option<Build>,
     #[serde(deserialize_with = "unique_hashes")]
     pub sha256: BTreeMap<String, String>,
+    // Decode this from the checked bytes once. Only the digest is stored here.
+    #[serde(skip)]
+    pub reproduction: Option<lineage::Reproduction>,
 }
 
 // A normal map silently replaces a previous checksum for the same path.
@@ -119,6 +123,7 @@ impl<'a> Archive<'a> {
                 generator: GENERATOR.into(),
                 build: Some(Build::current()),
                 sha256: BTreeMap::new(),
+                reproduction: None,
             },
         }
     }
@@ -156,7 +161,7 @@ pub(super) fn verify_selected(
     id: &str,
     include: impl Fn(&str) -> bool,
 ) -> Result<(Plan, Manifest)> {
-    let manifest = read_manifest(&dir.join("manifest.json"))?;
+    let mut manifest = read_manifest(&dir.join("manifest.json"))?;
     let legacy = manifest.engine == "0.2.0"
         && manifest.generator == "annual-pe-v1"
         && manifest.build.is_none();
@@ -175,6 +180,17 @@ pub(super) fn verify_selected(
     let mut expected: BTreeSet<_> = ["plan.json", "review.json", "summary.json", "planning.json"]
         .map(String::from)
         .into();
+    // A reproduction record must be present and covered by its child manifest.
+    if dir
+        .join(lineage::FILE)
+        .try_exists()
+        .map_err(|_| mismatch(lineage::FILE))?
+    {
+        if manifest.engine != ENGINE {
+            return Err(mismatch(lineage::FILE));
+        }
+        expected.insert(lineage::FILE.into());
+    }
     for seed in &plan.seeds {
         for file in [
             "market.json",
@@ -196,12 +212,15 @@ pub(super) fn verify_selected(
         return Err(mismatch(name));
     }
     for (name, sum) in &manifest.sha256 {
-        if name == "plan.json" || !include(name) {
+        if name == "plan.json" || (name != lineage::FILE && !include(name)) {
             continue;
         }
         let data = fs::read(dir.join(name)).map_err(|_| mismatch(name))?;
         if *sum != hash(&data) {
             return Err(mismatch(name));
+        }
+        if name == lineage::FILE {
+            manifest.reproduction = Some(lineage::decode(&data, id)?);
         }
     }
     Ok((plan, manifest))
