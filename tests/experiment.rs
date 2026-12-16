@@ -1,7 +1,8 @@
+use serde_json::json;
 use simtick::{
     analysis::{Metric, compare, summarize},
     backtest::{Strategy, run},
-    experiment::{Comparison, PhaseField, Plan},
+    experiment::{Comparison, PhaseField, Plan, StrategyField},
     generator::generate,
 };
 
@@ -15,13 +16,58 @@ fn plan() -> Plan {
         scenario: serde_json::from_str(include_str!("../scenarios/carbon.json")).unwrap(),
         control: Strategy::default(),
         comparison: Comparison::Rule {
-            field: "cap".into(),
+            field: StrategyField::Cap,
             variant: Strategy {
                 cap: Some(0.4),
                 ..Default::default()
             },
         },
     }
+}
+
+#[test]
+fn rule_schema_covers_every_resolved_setting() {
+    let schema = json!(schemars::schema_for!(Plan));
+    let names = schema["$defs"]["StrategyField"]["enum"].as_array().unwrap();
+    let defaults = json!(Strategy::default());
+    let settings = defaults.as_object().unwrap();
+    assert_eq!(names.len(), settings.len());
+    for key in settings.keys() {
+        assert!(names.contains(&json!(key)), "missing {key}");
+    }
+}
+
+#[test]
+fn every_rule_field_round_trips_and_identifies_its_change() {
+    for (key, value) in [
+        ("weighting", json!("equal")),
+        ("top_k", json!(2)),
+        ("cap", json!(0.4)),
+        ("rebalance_months", json!(3)),
+        ("signal_lag_months", json!(1)),
+        ("cost_bps", json!(25.0)),
+    ] {
+        let mut input = json!(plan());
+        input["comparison"]["field"] = json!(key);
+        input["comparison"]["variant"] = input["control"].clone();
+        input["comparison"]["variant"][key] = value.clone();
+        let parsed: Plan = serde_json::from_value(input.clone()).unwrap();
+        assert_eq!(json!(parsed), input);
+        assert_eq!(
+            parsed.validate().unwrap().change,
+            json!({"kind":"rule","field":key,"control":input["control"][key],"variant":value})
+        );
+    }
+}
+
+#[test]
+fn unknown_or_non_string_rule_field_fails_during_parsing() {
+    let mut input = json!(plan());
+    input["comparison"]["field"] = json!("caps");
+    let error = serde_json::from_value::<Plan>(input.clone()).unwrap_err();
+    assert!(error.to_string().contains("caps"));
+    input["comparison"]["field"] = json!({"cap": null});
+    assert!(serde_json::from_value::<Plan>(input).is_err());
 }
 
 #[test]
@@ -41,7 +87,7 @@ fn only_one_declared_rule_can_differ() {
         },
     ] {
         p.comparison = Comparison::Rule {
-            field: "cap".into(),
+            field: StrategyField::Cap,
             variant: altered,
         };
         assert_eq!(p.validate().err().unwrap().code, "uncontrolled_comparison");

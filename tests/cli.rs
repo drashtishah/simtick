@@ -430,3 +430,37 @@ fn machine_guidance_exposes_review_checks_and_safe_seed_handling() {
         "invalid_finding"
     );
 }
+
+#[test]
+fn rule_names_match_the_schema_and_preserve_default_settings() {
+    let p = Project::new();
+    let plan_schema = p.call(&["schema"]);
+    let search_schema = p.call(&["schema", "--search"]);
+    let fields = &plan_schema["$defs"]["StrategyField"]["enum"];
+    assert_eq!(fields.as_array().unwrap().len(), 6);
+    assert_eq!(search_schema["$defs"]["StrategyField"]["enum"], *fields);
+    let mut plan = p.call(&["example", "cap"]);
+    plan["comparison"]["variant"]
+        .as_object_mut()
+        .unwrap()
+        .remove("signal_lag_months");
+    let trial = p.invoke(&["validate", "-"], plan.clone(), true);
+    assert_eq!(
+        trial["resolved"]["comparison"]["variant"]["signal_lag_months"],
+        0
+    );
+    plan["comparison"]["field"] = json!("caps");
+    let typo = p.invoke(&["validate", "-"], plan.clone(), false);
+    assert_eq!(typo["error"]["code"], "invalid_json");
+    assert!(typo["error"]["message"].as_str().unwrap().contains("caps"));
+    plan["comparison"]["field"] = json!("cost_bps");
+    let mismatch = p.invoke(&["validate", "-"], plan, false);
+    assert_eq!(mismatch["error"]["code"], "uncontrolled_comparison");
+    assert_eq!(mismatch["error"]["field"], "comparison.field");
+    assert!(
+        p.call(&["history"])["attempts"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+}

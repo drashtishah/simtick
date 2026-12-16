@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use simtick::{
     analysis::Metric,
     backtest::{Strategy, Weighting},
-    experiment::{Comparison, PhaseField, Plan},
+    experiment::{Comparison, PhaseField, Plan, StrategyField},
 };
 
 pub(super) fn capabilities() -> Value {
@@ -132,7 +132,13 @@ pub(super) fn checklist(plan: &Plan, run_id: Option<&str>) -> Value {
     if field == "carbon_price" {
         checks.push("Check absorbed annual tonnes times price, fixed multiples and floors. A fixed-share market can have the same terminal tax effect across every seed.");
     }
-    if field == "cap" {
+    if matches!(
+        &plan.comparison,
+        Comparison::Rule {
+            field: StrategyField::Cap,
+            ..
+        }
+    ) {
         checks.push("Separate concentration from performance. With fixed shares and zero lag an uncapped market control may never trade. Try a control that trades too.");
     }
     let checks = checks.join(" ");
@@ -232,7 +238,7 @@ mod tests {
             scenario: serde_json::from_str(include_str!("../../scenarios/carbon.json")).unwrap(),
             control: Strategy::default(),
             comparison: Comparison::Rule {
-                field: "cap".into(),
+                field: StrategyField::Cap,
                 variant: Strategy {
                     cap: Some(0.5),
                     ..Default::default()

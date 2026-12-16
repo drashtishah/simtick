@@ -23,8 +23,49 @@ pub struct Plan {
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Comparison {
-    Rule { field: String, variant: Strategy },
-    Scenario { field: PhaseField, values: Vec<f64> },
+    Rule {
+        #[serde(deserialize_with = "strategy_field_name")]
+        #[schemars(with = "StrategyField")]
+        field: StrategyField,
+        variant: Strategy,
+    },
+    Scenario {
+        field: PhaseField,
+        values: Vec<f64>,
+    },
+}
+
+/// One top-level setting in the resolved strategy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StrategyField {
+    Weighting,
+    TopK,
+    Cap,
+    RebalanceMonths,
+    SignalLagMonths,
+    CostBps,
+}
+
+// Serde also accepts unit variants as objects like {"cap":null}. Plans require a string.
+fn strategy_field_name<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<StrategyField, D::Error> {
+    use serde::de::IntoDeserializer;
+    StrategyField::deserialize(String::deserialize(deserializer)?.into_deserializer())
+}
+
+impl StrategyField {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Weighting => "weighting",
+            Self::TopK => "top_k",
+            Self::Cap => "cap",
+            Self::RebalanceMonths => "rebalance_months",
+            Self::SignalLagMonths => "signal_lag_months",
+            Self::CostBps => "cost_bps",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
@@ -90,12 +131,14 @@ impl Plan {
         match &self.comparison {
             Comparison::Rule { field, variant } => {
                 check_strategy(variant, company_count, "comparison.variant")?;
+                let field = field.as_str();
                 let control_fields = json!(self.control);
                 let variant_fields = json!(variant);
                 let changed_fields: Vec<_> = control_fields
                     .as_object()
                     .unwrap()
                     .keys()
+                    .map(String::as_str)
                     .filter(|k| control_fields[*k] != variant_fields[*k])
                     .collect();
                 if changed_fields != [field] {

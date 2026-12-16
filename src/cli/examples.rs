@@ -4,7 +4,7 @@ use simtick::{
     Result,
     analysis::Metric,
     backtest::{Strategy, Weighting},
-    experiment::{Comparison, PhaseField, Plan},
+    experiment::{Comparison, PhaseField, Plan, StrategyField},
 };
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -28,7 +28,7 @@ pub(super) fn example(which: Example) -> Result<Plan> {
         scenario: parse(include_bytes!("../../scenarios/carbon.json"))?,
         control: control.clone(),
         comparison: Comparison::Rule {
-            field: "cap".into(),
+            field: StrategyField::Cap,
             variant: Strategy {
                 cap: Some(0.4),
                 ..control.clone()
@@ -61,7 +61,7 @@ pub(super) fn example(which: Example) -> Result<Plan> {
             plan.primary = Metric::NetReturn;
             plan.control.weighting = parse(br#"{"score":{"div":["earnings","revenue"]}}"#)?;
             plan.comparison = Comparison::Rule {
-                field: "signal_lag_months".into(),
+                field: StrategyField::SignalLagMonths,
                 variant: Strategy {
                     signal_lag_months: 1,
                     ..plan.control.clone()
@@ -75,7 +75,7 @@ pub(super) fn example(which: Example) -> Result<Plan> {
             plan.primary = Metric::Turnover;
             let weighting: Weighting = parse(br#"{"score":{"div":["earnings","revenue"]}}"#)?;
             plan.comparison = Comparison::Rule {
-                field: "weighting".into(),
+                field: StrategyField::Weighting,
                 variant: Strategy {
                     weighting,
                     ..control

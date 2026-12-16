@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use simtick::{
     Error, Result,
     analysis::{Metric, Pair, summarize, unresolved_return},
-    experiment::{Comparison, Plan},
+    experiment::{Comparison, Plan, StrategyField},
 };
 use std::path::Path;
 
@@ -23,7 +23,7 @@ fn at_cost(mut plan: Plan, cost_bps: f64) -> Result<Plan> {
             "Use a rule plan such as example cap",
         ));
     };
-    if field == "cost_bps" || plan.control.cost_bps == cost_bps {
+    if *field == StrategyField::CostBps || plan.control.cost_bps == cost_bps {
         return Err(Error::new(
             "invalid_cost_comparison",
             "cost_bps",
