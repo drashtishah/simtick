@@ -65,6 +65,29 @@ fn drift_then_rebalance_at_the_last_close() {
 }
 
 #[test]
+fn falling_prices_charge_the_fee_on_current_wealth() {
+    let market = history(&[&[4., 4.], &[2., 4.], &[1., 4.]]);
+    let strategy = Strategy {
+        weighting: Weighting::Equal,
+        rebalance_months: 2,
+        cost_bps: 25.,
+        ..Strategy::default()
+    };
+    let rows = run(&market, &strategy).unwrap().records;
+    close(rows[1].nav, 0.75);
+    close(rows[1].weights["S0"], 1. / 3.);
+    let last = &rows[2];
+    // Holdings of 0.125 and 0.5 imply 20% in S0 before the final trade.
+    close(last.pre_nav, 0.625);
+    close(last.pre_weights["S0"], 0.2);
+    close(last.trades["S0"], 0.3);
+    close(last.turnover, 0.3);
+    close(last.cost, 0.00046875);
+    close(last.nav, 0.62453125);
+    close(last.nav / rows[1].nav - 1., -803. / 4800.);
+}
+
+#[test]
 fn cap_can_force_a_second_cap() {
     let strategy = Strategy {
         cap: Some(0.4),
