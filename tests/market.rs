@@ -111,3 +111,27 @@ fn rejects_ambiguous_identities_and_bad_inputs() {
     s.phases[0].monthly_growth = f64::MAX;
     assert!(generate(&s, 0).is_err());
 }
+
+#[test]
+fn opening_and_phase_growth_are_visible_in_realized_sales() {
+    let mut s = example();
+    s.noise.market = 0.0;
+    s.noise.sector = 0.0;
+    s.noise.company = 0.0;
+    let history = generate(&s, 7).unwrap();
+    let opening = &history.frames[0];
+    assert_eq!(opening.phase, "opening");
+    assert_eq!(opening.month, 0);
+    let mut revenue = s.companies[0].revenue;
+    let mut month = 0;
+    for phase in &s.phases {
+        for _ in 0..phase.months {
+            month += 1;
+            let frame = &history.frames[month];
+            revenue += revenue * phase.monthly_growth;
+            assert_eq!(frame.phase, phase.name);
+            assert_eq!(frame.month as usize, month);
+            assert!((frame.stocks[0].revenue / revenue - 1.0).abs() < 1e-12);
+        }
+    }
+}
