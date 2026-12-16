@@ -155,7 +155,9 @@ impl<'a> Archive<'a> {
 pub(super) fn supported_build(engine: &str, generator: &str, build: Option<&Build>) -> bool {
     match engine {
         "0.2.0" => generator == "annual-pe-v1" && build.is_none(),
-        "0.2.1" | ENGINE => generator == GENERATOR && build.is_some_and(Build::well_formed),
+        "0.2.1" | "0.3.0" | ENGINE => {
+            generator == GENERATOR && build.is_some_and(Build::well_formed)
+        }
         _ => false,
     }
 }
@@ -196,7 +198,7 @@ pub(super) fn verify_selected(
         .try_exists()
         .map_err(|_| mismatch(lineage::FILE))?
     {
-        if manifest.engine != ENGINE {
+        if !matches!(manifest.engine.as_str(), "0.3.0" | ENGINE) {
             return Err(mismatch(lineage::FILE));
         }
         expected.insert(lineage::FILE.into());

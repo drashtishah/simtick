@@ -18,7 +18,9 @@ simtick verify --run "$run_id" --regenerate
 simtick replay --run "$run_id"
 ```
 
-Use `--project DIR` consistently to replace the default `.simtick`. The returned `next_argv` contains argument arrays with the project path. Use `history` to locate earlier attempts and `status --run ID` to resume a particular one.
+Use `--project DIR` consistently to replace the default `.simtick`. The returned `next_argv` contains argument arrays with the project path. Use `history` to locate earlier attempts and `status --run ID` to resume a particular one. A search ID belongs to the parent project. Each run ID inside that search belongs to the nested project. The IDs look alike in JSON. Internally Rust checks which kind each function accepts.
+
+Plan format 1 still uses numbers for fees and weights. Write `"cost_bps": 25` for a rate of 0.25% per unit traded and `"cap": 0.4` for a 40% maximum weight at a decision. Use the exact field name as a string. Both schemas list the six allowed strategy settings. A typo like `"caps"` or an object in place of a field name fails with `invalid_json` during parsing. A valid name that disagrees with the changed setting fails the separate comparison check.
 
 - `validate` resolves defaults and compares the two strategies field by field. To test a different cap, copy the control and edit only the cap. Keeping a second change in costs produces `uncontrolled_comparison`. Dynamic checks such as positive scores run at each decision.
 - `inspect` reports phase results by seed. Add a month to recover the stocks, signals, previous holdings, return contributions, decisions and fees. Sum stock contributions and add the negative cost return to recover that month's net return. Earlier holdings earn the price move. Check for an arm’s `attribution_warning` when contributions and fees fail to reconcile at the precision of the net return.
@@ -27,7 +29,7 @@ Use `--project DIR` consistently to replace the default `.simtick`. The returned
 
 Starting with 0.2.1, each manifest records the target platform and the Git revision when available for a clean build. Its SHA-256 digest covers the Rust sources, build script, bundled scenario, Cargo manifest and lockfile. Since the Rust 1.100.1 upgrade it also covers the [project toolchain file](../../rust-toolchain.toml). The digest reflects the requested version. It cannot detect a local compiler override or different compiler flags.
 
-Simtick 0.3.0 can verify both 0.2.0 and 0.2.1 archives. Early summaries may omit uncertainty estimates. Missing estimates stay unavailable. Use the original executable for exact historical replay. For a new fee comparison the engine checks the source digest and target and replays a reused baseline. Run the original plan again with the new build if the digest or target differs, or if the old source is unknown. Each run receives a new ID.
+Simtick 0.4.0 can verify 0.2.0, 0.2.1 and 0.3.0 archives. A reproduction record can come from 0.3.0 onward. Early summaries may omit uncertainty estimates. Missing estimates stay unavailable. Use the original executable for exact historical replay. For a new fee comparison the engine checks the source digest and target and replays a reused baseline. Run the original plan again with the new build if the digest or target differs, or if the old source is unknown. Each run receives a new ID.
 
 The schema describes the canonical JSON representation. Always run `validate` for additional constraints. Preserve unsigned integer seeds exactly. For clients that read numbers into binary64, choose seeds no larger than 9007199254740991 or use a lossless parser.
 
@@ -54,6 +56,7 @@ simtick history --details
 On the same build, the cap example should give `same_plan`, `same_markets` and `same_results` all true with `max_absolute` zero. A successful reproduction can still report differences on another build. Inspect each flag.
 
 - `changed_fields` compares resolved plans, so default values count the same as their explicit equivalents. An array such as the seed list appears under one field. Reordering seeds changes the plan, while comparisons still match histories by seed.
+- `same_pairs` checks whether the saved pair files match. For example, a cap of 100% can leave every holding unchanged. The difference is zero for turnover and for fees, so two different primary measures can produce identical pair files. Check `same_primary` before interpreting those numbers. Across different measures, `same_aggregate` and `same_results` are false and `primary_delta_difference` is null.
 - `same_markets` compares the exact saved market files on both sides. `same_results` requires the same primary measure, matched seed set, identical portfolio and pair files, and an equal distribution of the primary effect. Run IDs, event logs, prompts and findings are outside that comparison. Reformatting a file can change its hash even when its numbers agree.
 - Each effect is variant minus control. Suppose a 40% cap changes HHI by −0.10 and a 30% cap changes it by −0.13 on the same seed. With the 30% run on the right, the difference is −0.03 HHI units. `primary_delta_difference` reports the mean right minus left and largest absolute difference across seeds. It is null for different measures or seed sets. A difference alone cannot isolate a cause when other inputs changed.
 

@@ -226,3 +226,25 @@ fn only_the_new_builds_reproduction_can_be_reused_for_a_fee_study() {
     assert_eq!(report["second"]["cost_bps"], 25.0);
     assert_eq!(report["change_in_effect"]["mean"], 0.0);
 }
+
+#[test]
+fn a_030_reproduction_can_be_a_source_but_a_021_run_cannot_claim_lineage() {
+    let work = tempfile::tempdir().unwrap();
+    let source = "01797422949679694000-61826";
+    let project = "tests/fixtures/0.3.0";
+    let child = cli(work.path(), &["reproduce", source, "--from", project], true);
+    let id = child["run_id"].as_str().unwrap();
+    let status = cli(work.path(), &["status", "--run", id], true);
+    assert_eq!(status["reproduction"]["source_engine"], "0.3.0");
+    assert_eq!(status["reproduction"]["source_run_id"], source);
+    assert_eq!(status["reproduction"]["same_results"], true);
+
+    // A writer predating reproduction records could never have emitted this file.
+    let file = work.path().join("runs").join(id).join("manifest.json");
+    let mut manifest: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    manifest["engine"] = json!("0.2.1");
+    fs::write(file, manifest.to_string()).unwrap();
+    let error = cli(work.path(), &["verify", "--run", id], false);
+    assert_eq!(error["error"]["code"], "evidence_mismatch");
+    assert_eq!(error["error"]["field"], "reproduction.json");
+}
