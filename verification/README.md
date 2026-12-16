@@ -18,3 +18,5 @@ A fourth test removes the $50 charge while leaving both portfolios uncapped. Wit
 This small model covers deterministic market weighting. Exhaustive allocation and checking all peak-to-trough pairs are practical here because the example has only four companies and twelve months. It does not test random draws or custom scores.
 
 A fifth check uses 16 noisy paths. It recomputes concentration from the saved holdings by month, then uses Python’s standard statistics library to verify the mean, sample standard deviation and Monte Carlo standard error of the paired differences. The generator’s shock distribution has a [separate test](../tests/market.rs).
+
+Run `python3 verification/cost_sensitivity.py` to cross-check `simtick cost-sensitivity`. The checker runs the two fee settings separately, compares saved market bytes and recalculates the interaction using Python statistics. It checks the mean, sample standard deviation and standard error against the Rust command.

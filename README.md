@@ -20,6 +20,8 @@ simtick run plan.json
 simtick status
 ```
 
+For a Rust beginner, [the stack and code guide](docs/decisions/0002-rust-and-agents.md) explains the types and where each decision lives.
+
 The first result shows how a 40% stock cap changed concentration. Each pair shares one market history. Read `variant_minus_control.mean` as the average difference in the primary measure across seeds. A negative change in mean HHI means holdings became less concentrated by weight. Risk also depends on how stocks move together.
 
 Use the returned `run_id` in the [CLI walkthrough](src/cli/README.md). A fresh agent can start with `simtick capabilities` and `simtick --project .simtick status`. Each run saves its plan, inputs, numerical evidence and questions. A follow-up run gets its own folder.
