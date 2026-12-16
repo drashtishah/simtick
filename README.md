@@ -8,9 +8,11 @@ Imagine a carbon charge arrives in July, just as sales contract. How much of a c
 
 ## Run your first experiment
 
-Use a current stable Rust toolchain. The project was checked with Rust 1.93. The initial build fetches dependencies. Simulations and reviews run locally.
+Install [rustup](https://rustup.rs/) and run these commands from the project root. [The toolchain file](rust-toolchain.toml) selects the same Rust version here and on GitHub. Setup downloads the compiler and dependencies as needed. Simulations and reviews run locally.
 
 ```sh
+rustup show active-toolchain || rustup toolchain install --no-self-update
+rustc --version
 cargo build --locked --release
 export PATH="$PWD/target/release:$PATH"
 simtick example cap > plan.json
@@ -19,6 +21,8 @@ simtick review --plan plan.json
 simtick run plan.json
 simtick status
 ```
+
+If the compiler version differs from the toolchain file, run `rustup show active-toolchain` to see which setting selected it.
 
 For a Rust beginner, [the stack and code guide](docs/decisions/0002-rust-and-agents.md) explains the types and where each decision lives.
 

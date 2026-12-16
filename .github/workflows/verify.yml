@@ -2,7 +2,7 @@ name: Verify Simtick
 on:
   push:
     branches: [main]
-    paths: ['src/**', 'tests/**', 'verification/**', 'scenarios/**', 'Cargo.*', 'build.rs', '.github/workflows/verify.yml']
+    paths: ['src/**', 'tests/**', 'verification/**', 'scenarios/**', 'Cargo.*', 'rust-toolchain.toml', 'build.rs', '.github/workflows/verify.yml']
   pull_request:
   workflow_dispatch:
 
@@ -23,8 +23,7 @@ jobs:
           persist-credentials: false
       - name: Check locked Rust and Python tests
         run: |
-          rustup toolchain install 1.93.0 --profile minimal --component rustfmt,clippy
-          rustup override set 1.93.0
+          rustup toolchain install --no-self-update
           rustc -vV
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
@@ -46,6 +45,7 @@ jobs:
           persist-credentials: false
       - name: Check the production signal calendar with Kani
         run: |
+          rustup toolchain install --no-self-update
           cargo install --locked kani-verifier --version 0.68.0
           cargo kani setup
           kani verification/schedule.rs
