@@ -56,13 +56,30 @@ impl Search {
         let selected = self.winner(&means)?;
         let mut plan = self.candidate(selected);
         plan.seeds = fresh_seeds(&self.plan.seeds, self.holdout_count)?;
-        let frozen = json!({"search_id":id,"design_sha256":hash(&encode(self)?),
-            "prefer":self.prefer,"discovery":discovery,"selected_index":selected,"holdout_plan":plan});
+        let frozen = self.selection(id, &discovery, selected, &plan)?;
         save(&dir.join("selection.json"), &frozen)?;
         let trial = run::run(dir, plan.clone()).map_err(|e| e.at("holdout"))?;
         let report = report(&frozen, &entry(dir, &plan, &trial)?)?;
         save(&dir.join("result.json"), &report)?;
         Ok(report)
+    }
+
+    // The writer and verifier must agree on every field, including resolved defaults.
+    fn selection(
+        &self,
+        id: &str,
+        discovery: &[Value],
+        selected: usize,
+        plan: &Plan,
+    ) -> Result<Value> {
+        Ok(json!({
+            "search_id": id,
+            "design_sha256": hash(&encode(self)?),
+            "prefer": self.prefer,
+            "discovery": discovery,
+            "selected_index": selected,
+            "holdout_plan": plan
+        }))
     }
 }
 
@@ -141,14 +158,16 @@ fn checked(dir: &Path, row: &Value, expected: &Plan) -> Result<f64> {
     let id = row["run_id"].as_str().ok_or_else(|| mismatch("run_id"))?;
     let path = query::locate(dir, id)?;
     let (saved, manifest) = archive::verify(&path, id)?;
-    if encode(&saved)? != encode(expected)?
-        || entry(dir, expected, &load(&path.join("summary.json"))?)? != *row
-    {
+    if encode(&saved)? != encode(expected)? {
+        return Err(mismatch("plan or summary"));
+    }
+    let actual = entry(dir, expected, &load(&path.join("summary.json"))?)?;
+    if encode(&actual)? != encode(row)? {
         return Err(mismatch("plan or summary"));
     }
     run::regenerate(expected, &manifest)?;
     run::replay(&path, id)?;
-    mean(row)
+    mean(&actual)
 }
 
 pub(super) fn verify(project: &Path, id: &str) -> Result<Value> {
@@ -160,27 +179,18 @@ pub(super) fn verify(project: &Path, id: &str) -> Result<Value> {
     let design_bytes = read("design.json")?;
     let design: Search = super::io::parse(&design_bytes).map_err(|e| e.at("design.json"))?;
     design.validate()?;
-    let canonical = |file: &str| -> Result<Value> {
-        let bytes = read(file)?;
-        let data: Value = super::io::parse(&bytes).map_err(|e| e.at(file))?;
-        if encode(&data)? != bytes {
-            return Err(mismatch(file));
-        }
-        Ok(data)
-    };
-    let frozen = canonical("selection.json")?;
-    let saved = canonical("result.json")?;
+    if encode(&design)? != design_bytes {
+        return Err(mismatch("design.json"));
+    }
+    let selection_bytes = read("selection.json")?;
+    let frozen: Value = super::io::parse(&selection_bytes).map_err(|e| e.at("selection.json"))?;
+    let result_bytes = read("result.json")?;
+    let saved: Value = super::io::parse(&result_bytes).map_err(|e| e.at("result.json"))?;
     let rows = frozen["discovery"]
         .as_array()
         .ok_or_else(|| mismatch("discovery"))?;
-    if frozen["search_id"] != id
-        || encode(&design)? != design_bytes
-        || frozen["prefer"] != json!(design.prefer)
-        || frozen["design_sha256"] != hash(&design_bytes)
-        || rows.len() != design.additional_variants.len() + 1
-        || report(&frozen, &saved["holdout"])? != saved
-    {
-        return Err(mismatch("search"));
+    if rows.len() != design.additional_variants.len() + 1 {
+        return Err(mismatch("discovery"));
     }
     let means: Vec<_> = rows
         .iter()
@@ -191,19 +201,23 @@ pub(super) fn verify(project: &Path, id: &str) -> Result<Value> {
         .collect::<Result<_>>()?;
     let selected = design.winner(&means)?;
     let mut plan = design.candidate(selected);
-    let held: Plan = super::io::parse(&encode(&frozen["holdout_plan"])?)?;
-    held.validate()?;
+    // Only the fresh seeds come from the saved plan. Decoding the entire plan
+    // first would silently fill missing strategy fields or accept a positional array.
     let seen: BTreeSet<_> = plan.seeds.iter().copied().collect();
-    plan.seeds = held.seeds.clone();
-    if frozen["selected_index"] != selected
-        || encode(&plan)? != encode(&held)?
-        || plan.seeds.len() != design.holdout_count
+    plan.seeds = serde_json::from_value(frozen["holdout_plan"]["seeds"].clone())
+        .map_err(|_| mismatch("selection.json"))?;
+    plan.validate()?;
+    if plan.seeds.len() != design.holdout_count
         || plan
             .seeds
             .iter()
             .any(|s| *s >= 1u64 << 53 || seen.contains(s))
+        || encode(&design.selection(id, rows, selected, &plan)?)? != selection_bytes
     {
         return Err(mismatch("selection.json"));
+    }
+    if encode(&report(&frozen, &saved["holdout"])?)? != result_bytes {
+        return Err(mismatch("result.json"));
     }
     checked(&dir, &saved["holdout"], &plan).map_err(|e| e.at("holdout"))?;
     Ok(

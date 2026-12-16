@@ -80,6 +80,16 @@ fn search_freezes_exactly_the_winning_plan_and_replays_every_candidate() {
         assert_eq!(verified["verified"], true);
         assert_eq!(verified["selected_index"], winner);
         assert_eq!(verified["replayed_runs"], 3);
+
+        // One holding month always uses the opening weights. A negative zero
+        // has the same numeric value as the saved dispersion, but different bytes.
+        let mut edited = result;
+        let sd = &mut edited["holdout"]["variant_minus_control"]["sample_sd"];
+        assert_eq!(sd.to_string(), "0.0");
+        *sd = json!(-0.0);
+        fs::write(dir.join("result.json"), edited.to_string()).unwrap();
+        let error = &cli(p, &["search", "--verify", id], false)["error"];
+        assert_eq!(error["field"], "holdout.plan or summary");
     }
 }
 
@@ -279,6 +289,42 @@ fn a_large_shared_control_cannot_hide_the_winning_return() {
         &["search", "--verify", trial["search_id"].as_str().unwrap()],
         true,
     );
+}
+
+#[test]
+fn rehashing_cannot_disguise_a_different_selection_record() {
+    let tmp = tempdir().unwrap();
+    let p = tmp.path();
+    let mut design = cli(p, &["search", "--example"], true);
+    design["holdout_count"] = json!(1);
+    declare(p, &design);
+    let trial = cli(p, &["search", "design.json"], true);
+    let dir = Path::new(trial["project"].as_str().unwrap());
+    let verify = ["search", "--verify", trial["search_id"].as_str().unwrap()];
+    let frozen = read(dir.join("selection.json"));
+    assert_eq!(frozen["holdout_plan"]["primary"], "mean_hhi");
+    assert_eq!(frozen["holdout_plan"]["comparison"]["variant"]["cap"], 0.3);
+    cli(p, &verify, true);
+
+    // Each edit keeps the runs intact and gives the report a matching hash.
+    // A conflicting goal or a strategy with missing named fields still matters
+    // to a reader even if Rust can recover the same trade instructions.
+    let mut conflicting = frozen.clone();
+    conflicting["primary"] = json!("net_return");
+    let mut positional = frozen.clone();
+    positional["holdout_plan"]["comparison"]["variant"] = json!(["market", null, 0.3, 1, 0, 10.0]);
+    let mut abbreviated = frozen.clone();
+    abbreviated["holdout_plan"]["comparison"]["variant"] = json!({"cap":0.3});
+    for selection in [conflicting, positional, abbreviated] {
+        let bytes = serde_json::to_vec(&selection).unwrap();
+        let mut result = trial["result"].clone();
+        result["selection_sha256"] = json!(format!("{:x}", Sha256::digest(&bytes)));
+        fs::write(dir.join("selection.json"), bytes).unwrap();
+        fs::write(dir.join("result.json"), result.to_string()).unwrap();
+        let error = &cli(p, &verify, false)["error"];
+        assert_eq!(error["code"], "evidence_mismatch");
+        assert_eq!(error["field"], "selection.json");
+    }
 }
 
 #[test]
