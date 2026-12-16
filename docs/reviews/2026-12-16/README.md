@@ -18,6 +18,8 @@ The [Rust upgrade](rust-upgrade.md) checks the shared toolchain, how Simtick tra
 
 The [experiment management review](experiment-management.md) traces 0.3.0 through older file formats, matched comparisons, private archive copies and a new reproduction record.
 
+The [type safety review](type-safety.md) checks 0.4.0 against earlier accounts, tests which mistakes Rust rejects during compilation and explains where validation still matters.
+
 Paths in this table start at the repository root. The links go to the detailed reviews.
 
 | Review | Implementation and tests | Evidence and disposition |
