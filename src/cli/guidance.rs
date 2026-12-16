@@ -13,7 +13,7 @@ pub(super) fn capabilities() -> Value {
         "usage": "simtick [--project DIR] [--json] COMMAND. JSON by default. PLAN is a JSON file or - for stdin.",
         "commands": [
             "capabilities", "example [cap|carbon|custom|lag]", "schema [--scenario]", "generate [SCENARIO] --seed S [--month M | --full]", "validate PLAN",
-            "review --plan PLAN", "run PLAN", "status [--run ID]", "history",
+            "review --plan PLAN", "run PLAN", "status [--run ID]", "history", "cost-sensitivity [--run ID] [--cost-bps BPS]",
             "review --run ID [--blind]", "inspect --run ID --seed S [--month M]",
             "logs --run ID [--seed S] [--month M] [--event E] [--severity L] [--limit N] [--offset N]",
             "verify --run ID", "replay --run ID", "answer --run ID FILE"
@@ -32,6 +32,7 @@ pub(super) fn capabilities() -> Value {
             "max_drawdown": "largest fractional decline from a running NAV peak within the interval"
         },
         "delta": "Variant minus control by seed. Positive means larger. Absolute deltas <= 1e-12 count as ties. Phase intervals start at the previous close.",
+        "cost_sensitivity":"Reuse a saved rule comparison and change trading costs on both sides, preserving its primary metric. No --run creates two 64-seed cap experiments at 0 and 25 bps by default. Compare the two effects within each seed.",
         "precision":"Across seed-level primary deltas report sample_sd (n-1 denominator) and monte_carlo_se = sample_sd / sqrt(n). Both null for one seed. Reusing seeds for selection biases inference.",
         "strategy_defaults": Strategy::default(),
         "weighting": {

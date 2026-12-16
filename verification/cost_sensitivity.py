@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-BINARY = Path(__file__).resolve().parents[2] / "target/debug/simtick"
+BINARY = Path(__file__).resolve().parents[1] / "target/debug/simtick"
 SEEDS = list(range(1, 65))
 
 
@@ -54,6 +54,7 @@ def report(label, values):
     sd = statistics.stdev(values)
     se = sd / math.sqrt(len(values))
     print(f"{label}: mean {statistics.mean(values):.8f}, SD {sd:.8f}, SE {se:.8f}")
+    return statistics.mean(values), sd, se
 
 
 def main():
@@ -75,7 +76,12 @@ def main():
         print(f"{len(changes)} histories, all figures below in percentage points")
         report("Cap effect at 0 bps", free_effects)
         report("Cap effect at 25 bps", paid_effects)
-        report("Change in cap effect", changes)
+        expected = report("Change in cap effect", changes)
+        rust = cli(Path(tmp) / "rust", "cost-sensitivity")["change_in_effect"]
+        for key, value in zip(("mean","sample_sd","monte_carlo_se"),expected):
+            if not math.isclose(100 * rust[key], value, rel_tol=1e-11, abs_tol=1e-13):
+                raise AssertionError(f"{key} disagrees with independent calculation")
+        print("Rust interaction matches independent Python checks.")
 
 
 if __name__ == "__main__":

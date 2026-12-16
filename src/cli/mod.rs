@@ -6,6 +6,7 @@ mod io;
 mod query;
 mod review;
 mod run;
+mod sensitivity;
 
 use clap::{Parser, Subcommand};
 use examples::Example;
@@ -61,6 +62,15 @@ enum Command {
     Validate { plan: PathBuf },
     /// Run the plan from a JSON file or - for stdin.
     Run { plan: PathBuf },
+    /// Repeat a rule comparison at another trading cost. Defaults to the 64-seed cap study.
+    CostSensitivity {
+        /// Start with a saved rule comparison instead of the built-in zero-fee trial.
+        #[arg(long)]
+        run: Option<String>,
+        /// Second one-way trading cost in basis points.
+        #[arg(long, default_value_t = 25.0)]
+        cost_bps: f64,
+    },
     /// Resume the latest attempt, or a particular run.
     Status {
         #[arg(long)]
@@ -161,6 +171,9 @@ impl Cli {
                 let mut out = run::run(p, io::input(&plan)?)?;
                 add_commands(&mut out, p);
                 Ok(out)
+            }
+            Command::CostSensitivity { run, cost_bps } => {
+                sensitivity::sensitivity(p, run, cost_bps)
             }
             Command::Status { run } => query::status(p, run),
             Command::History => query::history(p),

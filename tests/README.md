@@ -8,7 +8,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo build --locked
 python3 verification/oracle.py -v
-python3 docs/lessons/cost_sensitivity.py
+python3 verification/cost_sensitivity.py
 ```
 
 | Check | What it can catch |

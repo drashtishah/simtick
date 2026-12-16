@@ -232,3 +232,37 @@ fn standalone_market_explains_how_to_fix_a_plan_input() {
     );
     assert_eq!(error["error"]["code"], "unknown_month");
 }
+
+#[test]
+fn cost_sensitivity_matches_the_reviewed_interaction_and_rejects_confounds() {
+    let p = Project::new();
+    let result = p.call(&["cost-sensitivity"]);
+    assert_eq!(result["matched_markets"], 64);
+    let effect = &result["change_in_effect"];
+    assert!((effect["mean"].as_f64().unwrap() * 100. + 0.01613784).abs() < 1e-8);
+    assert!((effect["monte_carlo_se"].as_f64().unwrap() * 100. - 0.00051358).abs() < 1e-8);
+    let paid = result["second"]["run_id"].as_str().unwrap();
+    let reversed = p.call(&["cost-sensitivity", "--run", paid, "--cost-bps", "0"]);
+    assert_eq!(reversed["first"]["run_id"], paid);
+    assert_eq!(
+        p.call(&["history"])["attempts"].as_array().unwrap().len(),
+        3
+    );
+    assert_eq!(
+        reversed["change_in_effect"]["mean"].as_f64(),
+        effect["mean"].as_f64().map(|x| -x)
+    );
+    let error = p.invoke(&["cost-sensitivity", "--run", paid], Value::Null, false);
+    assert_eq!(error["error"]["code"], "invalid_cost_comparison");
+    let carbon = p.start("carbon");
+    let error = p.invoke(
+        &[
+            "cost-sensitivity",
+            "--run",
+            carbon["run_id"].as_str().unwrap(),
+        ],
+        Value::Null,
+        false,
+    );
+    assert_eq!(error["error"]["code"], "requires_rule");
+}

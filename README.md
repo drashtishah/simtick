@@ -32,6 +32,7 @@ Use the returned `run_id` in the [CLI walkthrough](src/cli/README.md). A fresh a
 | `simtick example carbon` | A plan comparing no charge with a $50 per tonne charge on the same market shocks |
 | `simtick example custom` | An editable JSON strategy that scores companies by profit margin |
 | `simtick example lag` | A test of what happens when the same signal is a month old at execution |
+| `simtick cost-sensitivity` | The 64-seed test of a cap at two fee levels, with results and uncertainty in JSON |
 | `simtick schema` | Input types and supported rules for an agent writing a new plan |
 
 Read the [64-history experiment](docs/lessons/cost-sensitivity.md) to see how to test two interacting assumptions. The [research index](docs/research/README.md) connects the models, decisions and limits to publications.

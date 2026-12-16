@@ -31,11 +31,14 @@ These estimates apply to one fictional market and two illustrative fees. The [tr
 
 ## Reproduce the calculation
 
-From the project root at the same revision as [this script](cost_sensitivity.py), run the following commands with Rust and Python 3 installed.
+From the project root, run the [Rust command](../../src/cli/sensitivity.rs).
 
 ```sh
-cargo build --bin simtick
-python3 docs/lessons/cost_sensitivity.py
+cargo run --locked -- cost-sensitivity
 ```
 
-The script asks the Rust CLI to run and verify both experiments in temporary directories. It checks that each seed's saved markets match byte for byte and reads the full-period net return differences from `pair.json`. It calculates the last row before rounding and removes the temporary runs when finished. Both runs produced zero warning events.
+This creates two stored experiments. Each reports a run ID and the distribution of the cap effect. The command verifies both runs and matches every seed's market hash before calculating the change within that seed. Read `change_in_effect.mean` as a fraction. Multiply by 100 to reproduce the percentage points in the table.
+
+To try a different fee, pass the first run ID as `--run ID` and set `--cost-bps 50`. That holds the first experiment fixed and writes one new run. This command also works with other saved rule comparisons where cost is constant within each pair. It retains the original primary measure. For example, a study of weight concentration may show no cost sensitivity because fees are deducted proportionally.
+
+The [independent Python check](../../verification/cost_sensitivity.py) verifies the Rust figures separately.
