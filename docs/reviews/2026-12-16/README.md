@@ -14,6 +14,8 @@ The [architecture review](architecture.md) follows one company through the Rust 
 
 The [naming review](naming.md) looks at where a beginner might confuse a company with a sales shock or the two sides of a comparison. The [follow-up](naming-refactor.md) walks through a $100 portfolio and checks earlier runs after the renames.
 
+The [Rust upgrade](rust-upgrade.md) checks the shared toolchain, how Simtick tracks it in saved runs and whether earlier results still replay.
+
 Paths in this table start at the repository root. The links go to the detailed reviews.
 
 | Review | Implementation and tests | Evidence and disposition |
