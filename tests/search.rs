@@ -36,46 +36,52 @@ fn search_freezes_exactly_the_winning_plan_and_replays_every_candidate() {
     for (direction, winner) in [("lower", 1), ("higher", 0)] {
         design["prefer"] = json!(direction);
         declare(p, &design);
-        let search = cli(p, &["search", "design.json"], true);
-        let id = search["search_id"].as_str().unwrap();
+        let search_response = cli(p, &["search", "design.json"], true);
+        let id = search_response["search_id"].as_str().unwrap();
         let dir = p.join("searches").join(id);
         assert_eq!(cli(p, &["history"], true)["searches"][0]["search_id"], id);
         assert_eq!(
             cli(p, &["status"], true)["latest_search"]["result_saved"],
             true
         );
-        assert_eq!(search["project"], dir.to_str().unwrap());
+        assert_eq!(search_response["project"], dir.to_str().unwrap());
         assert_eq!(read(dir.join("design.json")), design);
         let result = read(dir.join("result.json"));
-        assert_eq!(result, search["result"]);
+        assert_eq!(result, search_response["result"]);
         assert_eq!(result["selected_index"], winner);
         let runs = dir.join("runs");
         assert_eq!(fs::read_dir(&runs).unwrap().count(), 3);
-        let plan = |row: &Value| read(runs.join(row["run_id"].as_str().unwrap()).join("plan.json"));
+        let read_plan =
+            |row: &Value| read(runs.join(row["run_id"].as_str().unwrap()).join("plan.json"));
         for (i, cap) in [0.4, 0.3].into_iter().enumerate() {
             let row = &result["discovery"][i];
             let mut expected = design["plan"].clone();
             expected["comparison"]["variant"]["cap"] = json!(cap);
-            assert_eq!(plan(row), expected);
-            let delta = cap * cap + (1. - cap) * (1. - cap) / 3. - 19. / 49.;
-            assert!((row["variant_minus_control"]["mean"].as_f64().unwrap() - delta).abs() < 1e-14);
+            assert_eq!(read_plan(row), expected);
+            let expected_hhi_difference = cap * cap + (1. - cap) * (1. - cap) / 3. - 19. / 49.;
+            assert!(
+                (row["variant_minus_control"]["mean"].as_f64().unwrap() - expected_hhi_difference)
+                    .abs()
+                    < 1e-14
+            );
         }
-        let frozen = read(dir.join("selection.json"));
-        let held = plan(&result["holdout"]);
-        assert_eq!(frozen["holdout_plan"], held);
-        let mut expected = plan(&result["discovery"][winner]);
-        let mut used: BTreeSet<u64> = serde_json::from_value(expected["seeds"].clone()).unwrap();
-        let seeds = held["seeds"].as_array().unwrap();
+        let frozen_selection = read(dir.join("selection.json"));
+        let holdout_plan = read_plan(&result["holdout"]);
+        assert_eq!(frozen_selection["holdout_plan"], holdout_plan);
+        let mut expected_holdout_plan = read_plan(&result["discovery"][winner]);
+        let mut used_seeds: BTreeSet<u64> =
+            serde_json::from_value(expected_holdout_plan["seeds"].clone()).unwrap();
+        let holdout_seeds = holdout_plan["seeds"].as_array().unwrap();
         assert_eq!(
-            seeds.len(),
+            holdout_seeds.len(),
             design["holdout_count"].as_u64().unwrap() as usize
         );
-        for seed in seeds {
-            let n = seed.as_u64().unwrap();
-            assert!(n < 1 << 53 && used.insert(n));
+        for seed in holdout_seeds {
+            let seed = seed.as_u64().unwrap();
+            assert!(seed < 1 << 53 && used_seeds.insert(seed));
         }
-        expected["seeds"] = held["seeds"].clone();
-        assert_eq!(held, expected);
+        expected_holdout_plan["seeds"] = holdout_plan["seeds"].clone();
+        assert_eq!(holdout_plan, expected_holdout_plan);
         let verified = cli(p, &["search", "--verify", id], true);
         assert_eq!(verified["verified"], true);
         assert_eq!(verified["selected_index"], winner);
@@ -146,21 +152,21 @@ fn rehashing_selection_cannot_change_the_winner_or_hide_a_damaged_loser() {
     let mut design = cli(p, &["search", "--example"], true);
     design["holdout_count"] = json!(1);
     declare(p, &design);
-    let search = cli(p, &["search", "design.json"], true);
-    let id = search["search_id"].as_str().unwrap();
+    let search_response = cli(p, &["search", "design.json"], true);
+    let id = search_response["search_id"].as_str().unwrap();
     let verify = ["search", "--verify", id];
     let dir = p.join("searches").join(id);
-    let frozen = read(dir.join("selection.json"));
-    let result = &search["result"];
+    let frozen_selection = read(dir.join("selection.json"));
+    let result = &search_response["result"];
     assert_eq!(result["selected_index"], 1);
     // Supply real, replayable replacement runs. The hashes and summaries agree,
     // so only reconstructing the selection from the design can catch the swap.
     for (winner, seed) in [
-        (0, frozen["holdout_plan"]["seeds"][0].clone()),
+        (0, frozen_selection["holdout_plan"]["seeds"][0].clone()),
         (1, design["plan"]["seeds"][0].clone()),
         (1, json!((1u64 << 53) + 1)),
     ] {
-        let mut forged = frozen.clone();
+        let mut forged = frozen_selection.clone();
         forged["selected_index"] = json!(winner);
         if winner == 0 {
             forged["holdout_plan"]["comparison"] = design["plan"]["comparison"].clone();
@@ -197,7 +203,7 @@ fn rehashing_selection_cannot_change_the_winner_or_hide_a_damaged_loser() {
         assert_eq!(cli(p, &verify, false)["error"]["field"], "selection.json");
     }
 
-    fs::write(dir.join("selection.json"), frozen.to_string()).unwrap();
+    fs::write(dir.join("selection.json"), frozen_selection.to_string()).unwrap();
     fs::write(dir.join("result.json"), result.to_string()).unwrap();
     let loser = result["discovery"][0]["run_id"].as_str().unwrap();
     fs::write(dir.join("runs").join(loser).join("summary.json"), "{}").unwrap();
@@ -259,9 +265,9 @@ fn failed_candidate_preserves_prior_evidence_without_a_selection() {
 fn a_large_shared_control_cannot_hide_the_winning_return() {
     let tmp = tempdir().unwrap();
     let p = tmp.path();
-    let mut d = cli(p, &["search", "--example"], true);
-    d["prefer"] = json!("higher");
-    let plan = &mut d["plan"];
+    let mut design = cli(p, &["search", "--example"], true);
+    design["prefer"] = json!("higher");
+    let plan = &mut design["plan"];
     plan["question"] = json!("Which single stock rule earns more?");
     plan["hypothesis"] = json!("The inverse price rule earns more.");
     plan["seeds"] = json!([46]);
@@ -272,21 +278,28 @@ fn a_large_shared_control_cannot_hide_the_winning_return() {
     let rule = |weighting: Value| json!({"weighting":weighting,"rebalance_months":2,"cost_bps":0,"top_k":1});
     plan["control"] = rule(json!("market"));
     plan["comparison"] = json!({"kind":"rule","field":"weighting","variant":rule(json!("equal"))});
-    d["additional_variants"] = json!([rule(json!({"score":{"div":[{"constant":1},"price"]}}))]);
-    d["holdout_count"] = json!(1);
-    declare(p, &d);
-    let trial = cli(p, &["search", "design.json"], true);
-    let rows = &trial["result"]["discovery"];
+    design["additional_variants"] =
+        json!([rule(json!({"score":{"div":[{"constant":1},"price"]}}))]);
+    design["holdout_count"] = json!(1);
+    declare(p, &design);
+    let search_response = cli(p, &["search", "design.json"], true);
+    let discovery_rows = &search_response["result"]["discovery"];
     assert_eq!(
-        rows[0]["variant_minus_control"]["mean"],
-        rows[1]["variant_minus_control"]["mean"]
+        discovery_rows[0]["variant_minus_control"]["mean"],
+        discovery_rows[1]["variant_minus_control"]["mean"]
     );
-    assert_eq!(rows[0]["variant_mean"], -0.99);
-    assert!((rows[1]["variant_mean"].as_f64().unwrap() - 6.494169743983969).abs() < 1e-12);
-    assert_eq!(trial["result"]["selected_index"], 1);
+    assert_eq!(discovery_rows[0]["variant_mean"], -0.99);
+    assert!(
+        (discovery_rows[1]["variant_mean"].as_f64().unwrap() - 6.494169743983969).abs() < 1e-12
+    );
+    assert_eq!(search_response["result"]["selected_index"], 1);
     cli(
         p,
-        &["search", "--verify", trial["search_id"].as_str().unwrap()],
+        &[
+            "search",
+            "--verify",
+            search_response["search_id"].as_str().unwrap(),
+        ],
         true,
     );
 }
@@ -298,26 +311,33 @@ fn rehashing_cannot_disguise_a_different_selection_record() {
     let mut design = cli(p, &["search", "--example"], true);
     design["holdout_count"] = json!(1);
     declare(p, &design);
-    let trial = cli(p, &["search", "design.json"], true);
-    let dir = Path::new(trial["project"].as_str().unwrap());
-    let verify = ["search", "--verify", trial["search_id"].as_str().unwrap()];
-    let frozen = read(dir.join("selection.json"));
-    assert_eq!(frozen["holdout_plan"]["primary"], "mean_hhi");
-    assert_eq!(frozen["holdout_plan"]["comparison"]["variant"]["cap"], 0.3);
+    let search_response = cli(p, &["search", "design.json"], true);
+    let dir = Path::new(search_response["project"].as_str().unwrap());
+    let verify = [
+        "search",
+        "--verify",
+        search_response["search_id"].as_str().unwrap(),
+    ];
+    let frozen_selection = read(dir.join("selection.json"));
+    assert_eq!(frozen_selection["holdout_plan"]["primary"], "mean_hhi");
+    assert_eq!(
+        frozen_selection["holdout_plan"]["comparison"]["variant"]["cap"],
+        0.3
+    );
     cli(p, &verify, true);
 
     // Each edit keeps the runs intact and gives the report a matching hash.
     // A conflicting goal or a strategy with missing named fields still matters
     // to a reader even if Rust can recover the same trade instructions.
-    let mut conflicting = frozen.clone();
+    let mut conflicting = frozen_selection.clone();
     conflicting["primary"] = json!("net_return");
-    let mut positional = frozen.clone();
+    let mut positional = frozen_selection.clone();
     positional["holdout_plan"]["comparison"]["variant"] = json!(["market", null, 0.3, 1, 0, 10.0]);
-    let mut abbreviated = frozen.clone();
+    let mut abbreviated = frozen_selection.clone();
     abbreviated["holdout_plan"]["comparison"]["variant"] = json!({"cap":0.3});
     for selection in [conflicting, positional, abbreviated] {
         let bytes = serde_json::to_vec(&selection).unwrap();
-        let mut result = trial["result"].clone();
+        let mut result = search_response["result"].clone();
         result["selection_sha256"] = json!(format!("{:x}", Sha256::digest(&bytes)));
         fs::write(dir.join("selection.json"), bytes).unwrap();
         fs::write(dir.join("result.json"), result.to_string()).unwrap();
@@ -334,10 +354,16 @@ fn a_matching_digest_cannot_hide_an_invalid_manifest() {
     let mut design = cli(p, &["search", "--example"], true);
     design["holdout_count"] = json!(1);
     declare(p, &design);
-    let trial = cli(p, &["search", "design.json"], true);
-    let dir = Path::new(trial["project"].as_str().unwrap());
-    let verify = ["search", "--verify", trial["search_id"].as_str().unwrap()];
-    let id = trial["result"]["holdout"]["run_id"].as_str().unwrap();
+    let search_response = cli(p, &["search", "design.json"], true);
+    let dir = Path::new(search_response["project"].as_str().unwrap());
+    let verify = [
+        "search",
+        "--verify",
+        search_response["search_id"].as_str().unwrap(),
+    ];
+    let id = search_response["result"]["holdout"]["run_id"]
+        .as_str()
+        .unwrap();
     let file = dir.join("runs").join(id).join("manifest.json");
     let original = fs::read_to_string(&file).unwrap();
     let manifest = read(&file);
@@ -374,7 +400,7 @@ fn a_matching_digest_cannot_hide_an_invalid_manifest() {
         edit_build("source_sha256", &"g".repeat(64)),
         edit_build("target", " "),
     ] {
-        let mut report = trial["result"].clone();
+        let mut report = search_response["result"].clone();
         report["holdout"]["manifest_sha256"] =
             json!(format!("{:x}", Sha256::digest(edited.as_bytes())));
         fs::write(&file, edited).unwrap();
@@ -384,7 +410,11 @@ fn a_matching_digest_cannot_hide_an_invalid_manifest() {
         assert_eq!(cli(dir, &single, false)["error"]["field"], "manifest.json");
     }
     fs::write(file, original).unwrap();
-    fs::write(dir.join("result.json"), trial["result"].to_string()).unwrap();
+    fs::write(
+        dir.join("result.json"),
+        search_response["result"].to_string(),
+    )
+    .unwrap();
     cli(p, &verify, true);
 }
 
@@ -394,9 +424,13 @@ fn reject_ambiguous_selections_and_damaged_manifest_metadata() {
     let p = tmp.path();
     let design = cli(p, &["search", "--example"], true);
     declare(p, &design);
-    let trial = cli(p, &["search", "design.json"], true);
-    let dir = Path::new(trial["project"].as_str().unwrap());
-    let args = ["search", "--verify", trial["search_id"].as_str().unwrap()];
+    let search_response = cli(p, &["search", "design.json"], true);
+    let dir = Path::new(search_response["project"].as_str().unwrap());
+    let args = [
+        "search",
+        "--verify",
+        search_response["search_id"].as_str().unwrap(),
+    ];
     for file in ["selection.json", "result.json"] {
         let path = dir.join(file);
         let original = fs::read_to_string(&path).unwrap();
@@ -404,7 +438,9 @@ fn reject_ambiguous_selections_and_damaged_manifest_metadata() {
         assert_eq!(cli(p, &args, false)["error"]["field"], file);
         fs::write(&path, &original).unwrap();
     }
-    let id = trial["result"]["discovery"][0]["run_id"].as_str().unwrap();
+    let id = search_response["result"]["discovery"][0]["run_id"]
+        .as_str()
+        .unwrap();
     let file = dir.join("runs").join(id).join("manifest.json");
     let mut manifest = read(&file);
     // The digest is well formed, but no longer matches the selection's manifest hash.

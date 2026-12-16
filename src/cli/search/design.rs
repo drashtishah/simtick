@@ -35,13 +35,13 @@ pub(in crate::cli) fn demo() -> Result<Value> {
     let mut plan = example(Example::Cap)?;
     plan.question = "After selecting a cap, how does its mean HHI compare with uncapped weights on fresh paths?".into();
     plan.hypothesis = "Tighter caps reduce mean holding-period HHI.".into();
-    let other = Strategy {
+    let additional_variant = Strategy {
         cap: Some(0.3),
         ..plan.control.clone()
     };
     Ok(json!(Search {
         plan,
-        additional_variants: vec![other],
+        additional_variants: vec![additional_variant],
         prefer: Prefer::Lower,
         holdout_count: 8
     }))
@@ -84,10 +84,10 @@ impl Search {
                 "Provide at least one additional rule",
             ));
         }
-        let mut seen = HashSet::from([json!(variant)]);
+        let mut seen_variants = HashSet::from([json!(variant)]);
         for (i, rule) in self.additional_variants.iter().enumerate() {
             let field = format!("additional_variants[{i}]");
-            if !seen.insert(json!(rule)) {
+            if !seen_variants.insert(json!(rule)) {
                 return Err(invalid(&field, "Duplicate candidate"));
             }
             self.candidate(i + 1).validate().map_err(|mut e| {
@@ -111,12 +111,12 @@ impl Search {
         plan
     }
 
-    pub(super) fn winner(&self, means: &[f64]) -> Result<usize> {
-        let score = |x: f64| match self.prefer {
-            Prefer::Higher => x,
-            Prefer::Lower => -x,
+    pub(super) fn winner(&self, discovery_means: &[f64]) -> Result<usize> {
+        let score = |variant_mean: f64| match self.prefer {
+            Prefer::Higher => variant_mean,
+            Prefer::Lower => -variant_mean,
         };
-        let (leader, best) = means
+        let (leader_index, best_score) = discovery_means
             .iter()
             .copied()
             .map(score)
@@ -124,10 +124,17 @@ impl Search {
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .ok_or_else(|| mismatch("discovery"))?;
         if matches!(self.plan.primary, Metric::NetReturn)
-            && means.iter().enumerate().any(|(i, &x)| {
-                i != leader
-                    && unresolved_return(best - score(x), self.plan.scenario.months(), &[best, x])
-            })
+            && discovery_means
+                .iter()
+                .enumerate()
+                .any(|(i, &variant_mean)| {
+                    i != leader_index
+                        && unresolved_return(
+                            best_score - score(variant_mean),
+                            self.plan.scenario.months(),
+                            &[best_score, variant_mean],
+                        )
+                })
         {
             return Err(Error::new(
                 "analysis_precision",
@@ -137,9 +144,9 @@ impl Search {
             ));
         }
         // Compare to a single anchor so near ties cannot chain.
-        means
+        discovery_means
             .iter()
-            .position(|&x| best - score(x) <= TIE)
+            .position(|&variant_mean| best_score - score(variant_mean) <= TIE)
             .ok_or_else(|| mismatch("discovery"))
     }
 }
