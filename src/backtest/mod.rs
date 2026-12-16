@@ -1,6 +1,7 @@
 //! Monthly, fully invested long-only portfolios on a fixed stock universe.
 //! See README.md for the timing and accounting conventions.
 mod rules;
+mod schedule;
 pub use rules::{Expr, Strategy, Weighting};
 
 use crate::{Error, Result, generator::Market, numeric::sum};
@@ -113,11 +114,8 @@ pub fn run(market: &Market, strategy: &Strategy) -> Result<Backtest> {
                 *value /= growth;
             }
         }
-        let signal_month = match month {
-            0 => Some(0),
-            m if m % strategy.rebalance_months == 0 => m.checked_sub(strategy.signal_lag_months),
-            _ => None,
-        };
+        let signal_month =
+            schedule::signal_month(month, strategy.rebalance_months, strategy.signal_lag_months);
         let rebalanced = signal_month.is_some();
         let decision = if let Some(observed) = signal_month {
             rules::decide(&market.frames[observed as usize].stocks, strategy, observed)?
