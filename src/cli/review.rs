@@ -16,6 +16,20 @@ struct Answer {
 }
 
 fn check(answer: &Answer, review: &Value, manifest: &Manifest) -> Result<()> {
+    for (field, empty) in [
+        ("reviewer", answer.reviewer.trim().is_empty()),
+        ("finding", answer.finding.trim().is_empty()),
+        ("evidence", answer.evidence.is_empty()),
+    ] {
+        if empty {
+            return Err(Error::new(
+                "invalid_finding",
+                field,
+                format!("Missing {field}"),
+                "Fill in the reviewer, finding and at least one run-relative evidence path",
+            ));
+        }
+    }
     if !review["questions"]
         .as_array()
         .is_some_and(|qs| qs.iter().any(|q| q["id"] == answer.question_id))
@@ -25,17 +39,6 @@ fn check(answer: &Answer, review: &Value, manifest: &Manifest) -> Result<()> {
             "question_id",
             &answer.question_id,
             "Choose an id from review --run ID",
-        ));
-    }
-    if answer.finding.trim().is_empty()
-        || answer.reviewer.trim().is_empty()
-        || answer.evidence.is_empty()
-    {
-        return Err(Error::new(
-            "invalid_finding",
-            "evidence",
-            "Missing author, finding or recognized evidence",
-            "Include reviewer, finding and one or more relative file names from manifest.sha256",
         ));
     }
     for (index, name) in answer.evidence.iter().enumerate() {
@@ -52,12 +55,7 @@ fn check(answer: &Answer, review: &Value, manifest: &Manifest) -> Result<()> {
 }
 
 pub(super) fn report(dir: &Path, id: &str, blind: bool) -> Result<Value> {
-    let (_, manifest) = super::archive::verify_selected(dir, id, |name| {
-        matches!(name, "review.json" | "summary.json")
-    })?;
-    let review: Value = load(&dir.join("review.json"))?;
-
-    let mut answers = vec![];
+    let mut answers: Vec<Answer> = vec![];
     let path = dir.join("answers");
     if !blind && path.try_exists().map_err(|e| disk(&path, e))? {
         let mut files = fs::read_dir(&path)
@@ -67,13 +65,24 @@ pub(super) fn report(dir: &Path, id: &str, blind: bool) -> Result<Value> {
         files.sort_by_key(|f| f.file_name());
         for f in files {
             if f.path().extension().is_some_and(|ext| ext == "json") {
-                let a: Answer = load(&f.path())?;
-                check(&a, &review, &manifest)?;
-                answers.push(a);
+                answers.push(load(&f.path())?);
             }
         }
     }
-    let done: BTreeSet<_> = answers.iter().map(|a| a.question_id.as_str()).collect();
+    // Select only from the archive's allowlist. Never open a path from an answer directly.
+    let cited: BTreeSet<_> = answers
+        .iter()
+        .flat_map(|a| a.evidence.iter().map(String::as_str))
+        .collect();
+    let (_, manifest) = super::archive::verify_selected(dir, id, |name| {
+        matches!(name, "review.json" | "summary.json") || cited.contains(name)
+    })?;
+    let review: Value = load(&dir.join("review.json"))?;
+    let mut done = BTreeSet::new();
+    for answer in &answers {
+        check(answer, &review, &manifest)?;
+        done.insert(answer.question_id.as_str());
+    }
     let pending: Vec<_> = review["questions"]
         .as_array()
         .into_iter()
@@ -84,7 +93,7 @@ pub(super) fn report(dir: &Path, id: &str, blind: bool) -> Result<Value> {
     Ok(
         json!({"run_id":manifest.run_id,"version":review["version"],"questions":review["questions"],"blind":blind,"answers":answers,"unanswered":pending,
         "note":"Findings are human or agent judgments. An answer does not certify correctness.",
-        "allowed_evidence":"manifest.json or any relative path listed in manifest.sha256","answer_format":{"question_id":"integrity","reviewer":"name","finding":"Describe the checks and any disagreement","evidence":["plan.json","summary.json"]}}),
+        "allowed_evidence":"manifest.json or any relative path listed in manifest.sha256","answer_format":{"question_id":"","reviewer":"","finding":"","evidence":[]}}),
     )
 }
 

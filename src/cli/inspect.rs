@@ -57,6 +57,8 @@ struct Close<'a> {
     gross_return: f64,
     cost_return: f64,
     net_return: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attribution_warning: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -136,6 +138,14 @@ fn close<'a>(market: &'a Market, path: &'a Backtest, month: u32) -> Result<Close
     {
         return Err(invalid());
     }
+    // Test the reported terms in stock-ID order. Scale to the net result:
+    // large offsetting gains and fees can erase a material part of it.
+    let attributed = contributions.values().map(|c| c.contribution).sum::<f64>() + cost_return;
+    let tolerance = 1e-12 * net_return.abs().max(1.0);
+    let attribution_warning = (!attributed.is_finite() || (attributed - net_return).abs() > tolerance)
+        .then(|| format!(
+            "Stock contributions plus cost_return total {attributed}, but NAV implies {net_return}. Check for lost precision before interpreting the contributions."
+        ));
     let lagged_signal = match record.signal_month {
         Some(s) if s > month => return Err(invalid()),
         Some(s) if s < month => Some(at(s)?.0),
@@ -150,6 +160,7 @@ fn close<'a>(market: &'a Market, path: &'a Backtest, month: u32) -> Result<Close
         gross_return,
         cost_return,
         net_return,
+        attribution_warning,
     })
 }
 

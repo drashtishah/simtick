@@ -32,7 +32,10 @@ pub(super) fn locate(project: &Path, id: &str) -> Result<PathBuf> {
 
 pub(super) fn history(project: &Path) -> Result<Value> {
     let mut entries = vec![];
-    for (folder, status) in [("runs", "completed"), ("failures", "failed")] {
+    for (folder, status, marker) in [
+        ("runs", "completed", "manifest.json"),
+        ("failures", "failed", "failure.json"),
+    ] {
         let path = project.join(folder);
         if !path.try_exists().map_err(|e| disk(&path, e))? {
             continue;
@@ -40,7 +43,7 @@ pub(super) fn history(project: &Path) -> Result<Value> {
         for f in fs::read_dir(&path).map_err(|e| disk(&path, e))? {
             let name = f.map_err(|e| disk(&path, e))?.file_name();
             let id = name.to_string_lossy();
-            if valid(&id) {
+            if valid(&id) && path.join(id.as_ref()).join(marker).is_file() {
                 entries.push(json!({"run_id":id,"status":status,"path":format!("{folder}/{id}")}));
             }
         }
