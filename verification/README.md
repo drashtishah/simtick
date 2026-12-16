@@ -1,5 +1,13 @@
 # Check the saved numbers independently
 
+## Which month may supply the signal?
+
+The [Kani harness](schedule.rs) imports the production [calendar helper](../src/backtest/schedule.rs). After [installing Kani](https://model-checking.github.io/kani/install-guide.html), run `kani verification/schedule.rs`. The CI job uses version 0.68.0.
+
+The first obligation checks all 32-bit unsigned dates and delays with either value of the scheduled flag. The opening endowment uses month zero. Thereafter a fill requires both a scheduled close and enough history. A signal must satisfy observation month plus delay equals fill month in widened arithmetic. The second obligation checks the integrated interval logic for months 0–255, intervals 1–255 and every 32-bit delay. A one-month delay at close 7 with a monthly schedule must use close 6. An interval of two skips close 7. The bounded interval check does not prove arbitrary calendars. These obligations leave prices, order execution, strategy validation and floating-point logic to other checks.
+
+## Rebuild the accounts
+
 From the repository root, run the following with Python 3.8 or later.
 
 ```sh
