@@ -59,10 +59,26 @@ fn check(answer: &Answer, review: &Value, manifest: &Manifest) -> Result<()> {
 }
 
 pub(super) fn report(dir: &Path, id: &str, blind: bool) -> Result<Value> {
-    checked_report(dir, id, blind).map(|(report, _)| report)
+    let (report, manifest) = checked_report(dir, id, blind)?;
+    let review = report.review;
+    Ok(
+        json!({"run_id":manifest.run_id,"version":review["version"],"questions":review["questions"],"blind":blind,"answers":report.answers,"unanswered":report.unanswered,
+        "note":"Findings are human or agent judgments. An answer does not certify correctness.",
+        "allowed_evidence":"manifest.json or any relative path listed in manifest.sha256","answer_format":{"question_id":"","reviewer":"","finding":"","evidence":[]}}),
+    )
 }
 
-pub(super) fn checked_report(dir: &Path, id: &str, blind: bool) -> Result<(Value, Manifest)> {
+pub(super) struct CheckedReport {
+    review: Value,
+    answers: Vec<Answer>,
+    pub unanswered: Vec<String>,
+}
+
+pub(super) fn checked_report(
+    dir: &Path,
+    id: &str,
+    blind: bool,
+) -> Result<(CheckedReport, Manifest)> {
     let mut answers: Vec<Answer> = vec![];
     let path = dir.join("answers");
     if !blind && path.try_exists().map_err(|e| disk(&path, e))? {
@@ -99,11 +115,14 @@ pub(super) fn checked_report(dir: &Path, id: &str, blind: bool) -> Result<(Value
         .flatten()
         .filter_map(|q| q["id"].as_str())
         .filter(|id| !done.contains(id))
+        .map(str::to_owned)
         .collect();
     Ok((
-        json!({"run_id":manifest.run_id,"version":review["version"],"questions":review["questions"],"blind":blind,"answers":answers,"unanswered":pending,
-        "note":"Findings are human or agent judgments. An answer does not certify correctness.",
-        "allowed_evidence":"manifest.json or any relative path listed in manifest.sha256","answer_format":{"question_id":"","reviewer":"","finding":"","evidence":[]}}),
+        CheckedReport {
+            review,
+            answers,
+            unanswered: pending,
+        },
         manifest,
     ))
 }

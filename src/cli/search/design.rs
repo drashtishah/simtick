@@ -12,9 +12,9 @@ use simtick::{
 };
 use std::collections::HashSet;
 
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
-pub(super) enum Prefer {
+pub(in crate::cli) enum Prefer {
     Higher,
     Lower,
 }

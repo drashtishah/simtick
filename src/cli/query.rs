@@ -3,6 +3,7 @@ use super::{
     review,
 };
 use clap::Args;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use simtick::{Error, Result, experiment::Plan};
 use std::{
@@ -30,11 +31,43 @@ pub(super) fn locate(project: &Path, id: &str) -> Result<PathBuf> {
     Ok(path)
 }
 
+#[derive(Serialize)]
+pub(super) struct Index {
+    pub attempts: Vec<Attempt>,
+    pub searches: Vec<Search>,
+}
+
+#[derive(Serialize)]
+pub(super) struct Attempt {
+    pub run_id: String,
+    pub status: AttemptStatus,
+    path: String,
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum AttemptStatus {
+    Completed,
+    Failed,
+}
+
+#[derive(Serialize)]
+pub(super) struct Search {
+    pub search_id: String,
+    project: PathBuf,
+    pub result_saved: bool,
+    next_argv: Vec<Vec<String>>,
+}
+
 pub(super) fn history(project: &Path) -> Result<Value> {
+    Ok(json!(index(project)?))
+}
+
+pub(super) fn index(project: &Path) -> Result<Index> {
     let mut entries = vec![];
     for (folder, status, marker) in [
-        ("runs", "completed", "manifest.json"),
-        ("failures", "failed", "failure.json"),
+        ("runs", AttemptStatus::Completed, "manifest.json"),
+        ("failures", AttemptStatus::Failed, "failure.json"),
     ] {
         let path = project.join(folder);
         if !path.try_exists().map_err(|e| disk(&path, e))? {
@@ -44,11 +77,15 @@ pub(super) fn history(project: &Path) -> Result<Value> {
             let name = f.map_err(|e| disk(&path, e))?.file_name();
             let id = name.to_string_lossy();
             if valid(&id) && path.join(id.as_ref()).join(marker).is_file() {
-                entries.push(json!({"run_id":id,"status":status,"path":format!("{folder}/{id}")}));
+                entries.push(Attempt {
+                    path: format!("{folder}/{id}"),
+                    run_id: id.into_owned(),
+                    status,
+                });
             }
         }
     }
-    entries.sort_by(|a, b| b["run_id"].as_str().cmp(&a["run_id"].as_str()));
+    entries.sort_by(|a, b| b.run_id.cmp(&a.run_id));
     let root = project.join("searches");
     let mut searches = Vec::new();
     if root.try_exists().map_err(|e| disk(&root, e))? {
@@ -61,61 +98,157 @@ pub(super) fn history(project: &Path) -> Result<Value> {
                 && path.is_dir()
             {
                 let result_saved = path.join("result.json").is_file();
-                let next = if result_saved {
-                    json!(["simtick", "--project", project, "search", "--verify", id])
+                let target = if result_saved { project } else { &path };
+                let mut next = vec![
+                    "simtick".into(),
+                    "--project".into(),
+                    target.display().to_string(),
+                ];
+                if result_saved {
+                    next.extend(["search".into(), "--verify".into(), id.to_owned()]);
                 } else {
-                    json!(["simtick", "--project", path, "history"])
-                };
-                searches.push(
-                    json!({"search_id":id,"project":path,"result_saved":result_saved,
-                    "next_argv":[next]}),
-                );
+                    next.push("history".into());
+                }
+                searches.push(Search {
+                    search_id: id.to_owned(),
+                    project: path,
+                    result_saved,
+                    next_argv: vec![next],
+                });
             }
         }
     }
-    searches.sort_by(|a, b| b["search_id"].as_str().cmp(&a["search_id"].as_str()));
-    Ok(json!({"attempts":entries,"searches":searches}))
+    searches.sort_by(|a, b| b.search_id.cmp(&a.search_id));
+    Ok(Index {
+        attempts: entries,
+        searches,
+    })
+}
+
+// Retain additional diagnostic fields written by other versions.
+#[derive(Deserialize, Serialize)]
+pub(super) struct Failure {
+    run_id: String,
+    event: String,
+    severity: String,
+    error: Diagnostic,
+    #[serde(flatten)]
+    extra: serde_json::Map<String, Value>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Diagnostic {
+    code: String,
+    field: String,
+    message: String,
+    hint: String,
+    retryable: bool,
+    #[serde(flatten)]
+    extra: serde_json::Map<String, Value>,
+}
+
+pub(super) fn failure(dir: &Path, id: &str) -> Result<Failure> {
+    // Keep malformed JSON distinct from a well-formed but inconsistent record.
+    let raw: Value = load(&dir.join("failure.json"))?;
+    let mismatch = || {
+        Error::new(
+            "evidence_mismatch",
+            "failure.json",
+            "Incomplete failure record or mismatched run ID",
+            "Recover the original failure record for this ID. Do not rely on its diagnosis",
+        )
+    };
+    let record: Failure = serde_json::from_value(raw).map_err(|_| mismatch())?;
+    let e = &record.error;
+    if record.run_id != id
+        || record.event != "failure"
+        || record.severity != "error"
+        || [&e.code, &e.field, &e.message, &e.hint]
+            .iter()
+            .any(|s| s.trim().is_empty())
+    {
+        return Err(mismatch());
+    }
+    Ok(record)
+}
+
+#[derive(Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+enum Status {
+    Empty {
+        next: &'static str,
+    },
+    NoStandaloneRuns {
+        latest_search: Search,
+        next: &'static str,
+    },
+    Failed {
+        run_id: String,
+        failure: Box<Failure>,
+        path: PathBuf,
+        next: &'static str,
+    },
+    Completed(Box<Completed>),
+}
+
+#[derive(Serialize)]
+struct Completed {
+    run_id: String,
+    summary: Value,
+    control: simtick::backtest::Strategy,
+    unanswered: Vec<String>,
+    path: PathBuf,
+    paths: Paths,
+    integrity: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reproduction: Option<super::lineage::Reproduction>,
+}
+
+#[derive(Serialize)]
+struct Paths {
+    plan: &'static str,
+    manifest: &'static str,
+    review: &'static str,
+    events: &'static str,
+    results: &'static str,
+    findings: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reproduction: Option<&'static str>,
 }
 
 pub(super) fn status(project: &Path, run: Option<String>) -> Result<Value> {
+    Ok(json!(read_status(project, run)?))
+}
+
+fn read_status(project: &Path, run: Option<String>) -> Result<Status> {
     let id = if let Some(id) = run {
         id
     } else {
-        let list = history(project)?;
-        match list["attempts"][0]["run_id"].as_str() {
-            Some(id) => id.to_owned(),
-            None if !list["searches"][0].is_null() => {
-                return Ok(
-                    json!({"status":"no_standalone_runs","latest_search":list["searches"][0],"next":"simtick history"}),
-                );
+        let list = index(project)?;
+        match list.attempts.into_iter().next() {
+            Some(row) => row.run_id,
+            None => {
+                return Ok(match list.searches.into_iter().next() {
+                    Some(latest_search) => Status::NoStandaloneRuns {
+                        latest_search,
+                        next: "simtick history",
+                    },
+                    None => Status::Empty {
+                        next: "simtick example",
+                    },
+                });
             }
-            None => return Ok(json!({"status":"empty","next":"simtick example"})),
         }
     };
     if valid(&id) {
         let failed = project.join("failures").join(&id);
         if failed.join("failure.json").is_file() {
-            let failure: Value = load(&failed.join("failure.json"))?;
-            if failure["run_id"] != id
-                || failure["event"] != "failure"
-                || failure["severity"] != "error"
-                || !failure["error"]["retryable"].is_boolean()
-                || ["code", "field", "message", "hint"].iter().any(|&name| {
-                    failure["error"][name]
-                        .as_str()
-                        .is_none_or(|s| s.trim().is_empty())
-                })
-            {
-                return Err(Error::new(
-                    "evidence_mismatch",
-                    "failure.json",
-                    "Incomplete failure record or mismatched run ID",
-                    "Recover the original failure record for this ID. Do not rely on its diagnosis",
-                ));
-            }
-            return Ok(
-                json!({"status":"failed","run_id":id,"failure":failure,"path":failed,"next":"Inspect failure.json and revise plan.json in a new file"}),
-            );
+            return Ok(Status::Failed {
+                failure: Box::new(failure(&failed, &id)?),
+                run_id: id,
+                path: failed,
+                next: "Inspect failure.json and revise plan.json in a new file",
+            });
         }
     }
     let dir = locate(project, &id)?;
@@ -123,15 +256,24 @@ pub(super) fn status(project: &Path, run: Option<String>) -> Result<Value> {
     let plan: Plan = load(&dir.join("plan.json"))?;
     let mut summary = json!(super::run::load_summary(&dir, &id, &plan)?);
     super::add_commands(&mut summary, project);
-    let mut result = json!({"run_id":id,"status":"completed","summary":summary,"control":plan.control,
-        "unanswered":report["unanswered"],"path":dir,"paths":{"plan":"plan.json","manifest":"manifest.json","review":"review.json",
-        "events":"SEED/events.jsonl","results":"SEED/pair.json","findings":"answers/"},
-        "integrity":"Use verify to check files and replay to recompute results."});
-    if let Some(record) = manifest.reproduction {
-        result["reproduction"] = json!(record);
-        result["paths"]["reproduction"] = json!(super::lineage::FILE);
-    }
-    Ok(result)
+    Ok(Status::Completed(Box::new(Completed {
+        run_id: id,
+        summary,
+        control: plan.control,
+        unanswered: report.unanswered,
+        path: dir,
+        paths: Paths {
+            plan: "plan.json",
+            manifest: "manifest.json",
+            review: "review.json",
+            events: "SEED/events.jsonl",
+            results: "SEED/pair.json",
+            findings: "answers/",
+            reproduction: manifest.reproduction.as_ref().map(|_| super::lineage::FILE),
+        },
+        reproduction: manifest.reproduction,
+        integrity: "Use verify to check files and replay to recompute results.",
+    })))
 }
 
 #[derive(Args)]

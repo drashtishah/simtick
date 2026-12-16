@@ -66,6 +66,17 @@ fn search_freezes_exactly_the_winning_plan_and_replays_every_candidate() {
             );
         }
         let frozen_selection = read(dir.join("selection.json"));
+        // Historical search files use compact, recursively sorted JSON, even
+        // for embedded plans and distributions with their own declaration order.
+        for (file, record) in [
+            ("selection.json", &frozen_selection),
+            ("result.json", &result),
+        ] {
+            assert_eq!(
+                fs::read(dir.join(file)).unwrap(),
+                serde_json::to_vec(record).unwrap()
+            );
+        }
         let holdout_plan = read_plan(&result["holdout"]);
         assert_eq!(frozen_selection["holdout_plan"], holdout_plan);
         let mut expected_holdout_plan = read_plan(&result["discovery"][winner]);
@@ -434,8 +445,22 @@ fn reject_ambiguous_selections_and_damaged_manifest_metadata() {
     for file in ["selection.json", "result.json"] {
         let path = dir.join(file);
         let original = fs::read_to_string(&path).unwrap();
-        fs::write(&path, original.replacen('{', "{\"selected_index\":999,", 1)).unwrap();
-        assert_eq!(cli(p, &args, false)["error"]["field"], file);
+        let mut missing = read(&path);
+        missing["discovery"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("precision");
+        let mut extra = read(&path);
+        extra["discovery"][0]["variant_minus_control"]["extra"] = json!(0);
+        for edited in [
+            original.replacen('{', "{\"selected_index\":999,", 1),
+            format!("{original}\n"),
+            missing.to_string(),
+            extra.to_string(),
+        ] {
+            fs::write(&path, edited).unwrap();
+            assert_eq!(cli(p, &args, false)["error"]["field"], file);
+        }
         fs::write(&path, &original).unwrap();
     }
     let id = search_response["result"]["discovery"][0]["run_id"]

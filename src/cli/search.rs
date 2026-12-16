@@ -1,6 +1,6 @@
 //! Store a declared rule search and reconstruct the decision from its evidence.
 mod design;
-pub(super) use design::{Search, demo};
+pub(super) use design::{Prefer, Search, demo};
 
 use super::{
     archive,
@@ -8,13 +8,74 @@ use super::{
     query, run,
 };
 use rand::{RngCore, rngs::OsRng};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use simtick::{
     Error, Result,
-    analysis::{Pair, summarize},
+    analysis::{Distribution, Metric, Pair, summarize},
     experiment::Plan,
 };
 use std::{collections::BTreeSet, fs, path::Path};
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SearchEntry {
+    run_id: String,
+    manifest_sha256: String,
+    change: Value,
+    variant_mean: f64,
+    variant_minus_control: Distribution,
+    warning_events: usize,
+    precision: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Selection {
+    search_id: String,
+    design_sha256: String,
+    prefer: Prefer,
+    discovery: Vec<SearchEntry>,
+    selected_index: usize,
+    holdout_plan: Plan,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SearchReport {
+    search_id: String,
+    selection_sha256: String,
+    pub primary: Metric,
+    pub prefer: Prefer,
+    pub discovery: Vec<SearchEntry>,
+    pub selected_index: usize,
+    pub holdout: SearchEntry,
+    pub scope: String,
+}
+
+// Selection and result were originally written as JSON maps. Preserve their
+// recursive key order, including inside plans and distributions.
+fn sorted_bytes(record: &impl Serialize) -> Result<Vec<u8>> {
+    encode(&json!(record))
+}
+
+fn save_record(path: &Path, record: &impl Serialize) -> Result<()> {
+    fs::write(path, sorted_bytes(record)?).map_err(|e| disk(path, e))
+}
+
+fn decode_record<T: DeserializeOwned + Serialize>(bytes: &[u8], file: &str) -> Result<T> {
+    // Keep syntax errors distinct from well-formed but inconsistent evidence.
+    let record: T = super::io::parse(bytes).or_else(|_| {
+        super::io::parse::<Value>(bytes).map_err(|e| e.at(file))?;
+        Err(mismatch(file))
+    })?;
+    // Serde can supply defaults, accept positional arrays or discard unknown
+    // keys in nested records. Require the original compact, sorted object.
+    if sorted_bytes(&record)? != bytes {
+        return Err(mismatch(file));
+    }
+    Ok(record)
+}
 
 impl Search {
     pub(super) fn start(self, project: &Path, validate: bool) -> Result<Value> {
@@ -42,48 +103,45 @@ impl Search {
             "verify":["simtick","--project",project,"search","--verify",id]}))
     }
 
-    fn execute(&self, dir: &Path, id: &str) -> Result<Value> {
+    fn execute(&self, dir: &Path, id: &str) -> Result<SearchReport> {
         save(&dir.join("design.json"), self)?;
         let mut discovery_rows = Vec::new();
         let mut discovery_means = Vec::new();
         for i in 0..=self.additional_variants.len() {
             let discovery_summary =
                 run::run(dir, self.candidate(i)).map_err(|e| e.at(&format!("candidate[{i}]")))?;
-            let row = entry(dir, &self.plan, &discovery_summary)?;
-            discovery_means.push(read_variant_mean(&row)?);
+            let row = entry(dir, &self.plan, discovery_summary)?;
+            discovery_means.push(row.variant_mean);
             discovery_rows.push(row);
         }
         let selected_index = self.winner(&discovery_means)?;
         let mut holdout_plan = self.candidate(selected_index);
         holdout_plan.seeds = fresh_seeds(&self.plan.seeds, self.holdout_count)?;
-        let frozen_selection =
-            self.selection(id, &discovery_rows, selected_index, &holdout_plan)?;
-        save(&dir.join("selection.json"), &frozen_selection)?;
-        let holdout_summary = run::run(dir, holdout_plan.clone()).map_err(|e| e.at("holdout"))?;
-        let report = report(
-            &frozen_selection,
-            &entry(dir, &holdout_plan, &holdout_summary)?,
-        )?;
-        save(&dir.join("result.json"), &report)?;
+        let selection = self.selection(id, discovery_rows, selected_index, holdout_plan)?;
+        save_record(&dir.join("selection.json"), &selection)?;
+        let holdout_summary =
+            run::run(dir, selection.holdout_plan.clone()).map_err(|e| e.at("holdout"))?;
+        let holdout = entry(dir, &selection.holdout_plan, holdout_summary)?;
+        let report = selection.report(holdout)?;
+        save_record(&dir.join("result.json"), &report)?;
         Ok(report)
     }
 
-    // The writer and verifier must agree on every field, including resolved defaults.
     fn selection(
         &self,
         id: &str,
-        discovery_rows: &[Value],
+        discovery: Vec<SearchEntry>,
         selected_index: usize,
-        holdout_plan: &Plan,
-    ) -> Result<Value> {
-        Ok(json!({
-            "search_id": id,
-            "design_sha256": hash(&encode(self)?),
-            "prefer": self.prefer,
-            "discovery": discovery_rows,
-            "selected_index": selected_index,
-            "holdout_plan": holdout_plan
-        }))
+        holdout_plan: Plan,
+    ) -> Result<Selection> {
+        Ok(Selection {
+            search_id: id.to_owned(),
+            design_sha256: hash(&encode(self)?),
+            prefer: self.prefer,
+            discovery,
+            selected_index,
+            holdout_plan,
+        })
     }
 }
 
@@ -108,7 +166,7 @@ fn fresh_seeds(discovery_seeds: &[u64], holdout_count: usize) -> Result<Vec<u64>
     Ok(holdout_seeds)
 }
 
-fn entry(dir: &Path, plan: &Plan, summary: &run::RunSummary) -> Result<Value> {
+fn entry(dir: &Path, plan: &Plan, summary: run::RunSummary) -> Result<SearchEntry> {
     let run_id = &summary.run_id;
     let run_dir = query::locate(dir, run_id)?;
     let file = run_dir.join("manifest.json");
@@ -124,11 +182,15 @@ fn entry(dir: &Path, plan: &Plan, summary: &run::RunSummary) -> Result<Value> {
         })
         .collect::<Result<_>>()?;
     let variant_mean = summarize(&variant_values)?.mean;
-    Ok(
-        json!({"run_id":run_id,"manifest_sha256":hash(&manifest),"change":summary.change,
-        "variant_mean":variant_mean,"variant_minus_control":summary.variant_minus_control,
-        "warning_events":summary.warning_events,"precision":summary.precision}),
-    )
+    Ok(SearchEntry {
+        run_id: summary.run_id,
+        manifest_sha256: hash(&manifest),
+        change: summary.change,
+        variant_mean,
+        variant_minus_control: summary.variant_minus_control,
+        warning_events: summary.warning_events,
+        precision: summary.precision,
+    })
 }
 
 fn mismatch(field: &str) -> Error {
@@ -140,24 +202,28 @@ fn mismatch(field: &str) -> Error {
     )
 }
 
-fn read_variant_mean(row: &Value) -> Result<f64> {
-    row["variant_mean"]
-        .as_f64()
-        .ok_or_else(|| mismatch("variant_mean"))
-}
-
-fn report(frozen_selection: &Value, holdout_row: &Value) -> Result<Value> {
-    Ok(
-        json!({"search_id":frozen_selection["search_id"],"selection_sha256":hash(&encode(frozen_selection)?),
-        "primary":frozen_selection["holdout_plan"]["primary"],"prefer":frozen_selection["prefer"],"discovery":frozen_selection["discovery"],
-        "selected_index":frozen_selection["selected_index"],"holdout":holdout_row,
-        "scope":"Discovery ranks variant_mean on common seeds. The first candidate within 1e-12 of the best wins. In this declaration the holdout compares the chosen rule with the control. Report it separately. Verification cannot detect other uses of the seeds. This result cannot rank the other rules, establish realism or correct for repeated searches."}),
-    )
+impl Selection {
+    fn report(self, holdout: SearchEntry) -> Result<SearchReport> {
+        Ok(SearchReport {
+            selection_sha256: hash(&sorted_bytes(&self)?),
+            search_id: self.search_id,
+            primary: self.holdout_plan.primary,
+            prefer: self.prefer,
+            discovery: self.discovery,
+            selected_index: self.selected_index,
+            holdout,
+            scope: "Discovery ranks variant_mean on common seeds. The first candidate within 1e-12 of the best wins. In this declaration the holdout compares the chosen rule with the control. Report it separately. Verification cannot detect other uses of the seeds. This result cannot rank the other rules, establish realism or correct for repeated searches.".into(),
+        })
+    }
 }
 
 // Verify each ordinary run before using its mean to reconstruct the decision.
-fn verify_run_and_read_variant_mean(dir: &Path, row: &Value, expected_plan: &Plan) -> Result<f64> {
-    let run_id = row["run_id"].as_str().ok_or_else(|| mismatch("run_id"))?;
+fn verify_run_and_read_variant_mean(
+    dir: &Path,
+    row: &SearchEntry,
+    expected_plan: &Plan,
+) -> Result<f64> {
+    let run_id = &row.run_id;
     let run_dir = query::locate(dir, run_id)?;
     let (saved_plan, manifest) = archive::verify(&run_dir, run_id)?;
     if encode(&saved_plan)? != encode(expected_plan)? {
@@ -166,28 +232,27 @@ fn verify_run_and_read_variant_mean(dir: &Path, row: &Value, expected_plan: &Pla
     let reconstructed_row = entry(
         dir,
         expected_plan,
-        &run::load_summary(&run_dir, run_id, expected_plan)?,
+        run::load_summary(&run_dir, run_id, expected_plan)?,
     )?;
     if encode(&reconstructed_row)? != encode(row)? {
         return Err(mismatch("plan or summary"));
     }
     run::regenerate(expected_plan, &manifest)?;
     run::replay(&run_dir, run_id)?;
-    read_variant_mean(&reconstructed_row)
+    Ok(reconstructed_row.variant_mean)
 }
 
 pub(super) fn verify(project: &Path, id: &str) -> Result<Value> {
     let checked = checked_result(project, id)?;
     Ok(
-        json!({"verified":true,"search_id":id,"selected_index":checked.selected_index,
+        json!({"verified":true,"search_id":id,"selected_index":checked.report.selected_index,
         "replayed_runs":checked.replayed_runs}),
     )
 }
 
 pub(super) struct CheckedSearch {
     pub question: String,
-    pub selected_index: usize,
-    pub report: Value,
+    pub report: SearchReport,
     replayed_runs: usize,
 }
 
@@ -204,13 +269,10 @@ pub(super) fn checked_result(project: &Path, id: &str) -> Result<CheckedSearch> 
         return Err(mismatch("design.json"));
     }
     let selection_bytes = read("selection.json")?;
-    let frozen_selection: Value =
-        super::io::parse(&selection_bytes).map_err(|e| e.at("selection.json"))?;
+    let frozen: Selection = decode_record(&selection_bytes, "selection.json")?;
     let result_bytes = read("result.json")?;
-    let saved_report: Value = super::io::parse(&result_bytes).map_err(|e| e.at("result.json"))?;
-    let discovery_rows = frozen_selection["discovery"]
-        .as_array()
-        .ok_or_else(|| mismatch("discovery"))?;
+    let saved_report: SearchReport = decode_record(&result_bytes, "result.json")?;
+    let discovery_rows = frozen.discovery;
     if discovery_rows.len() != design.additional_variants.len() + 1 {
         return Err(mismatch("discovery"));
     }
@@ -224,31 +286,33 @@ pub(super) fn checked_result(project: &Path, id: &str) -> Result<CheckedSearch> 
         .collect::<Result<_>>()?;
     let selected_index = design.winner(&discovery_means)?;
     let mut holdout_plan = design.candidate(selected_index);
-    // Only the fresh seeds come from the saved plan. Decoding the entire plan
-    // first would silently fill missing strategy fields or accept a positional array.
+    // Only the fresh seeds come from the saved plan. Reconstruct every other
+    // field from the declaration and verified discovery runs.
     let discovery_seeds: BTreeSet<_> = holdout_plan.seeds.iter().copied().collect();
-    holdout_plan.seeds = serde_json::from_value(frozen_selection["holdout_plan"]["seeds"].clone())
-        .map_err(|_| mismatch("selection.json"))?;
+    holdout_plan.seeds = frozen.holdout_plan.seeds;
     holdout_plan.validate()?;
     if holdout_plan.seeds.len() != design.holdout_count
         || holdout_plan
             .seeds
             .iter()
             .any(|s| *s >= 1u64 << 53 || discovery_seeds.contains(s))
-        || encode(&design.selection(id, discovery_rows, selected_index, &holdout_plan)?)?
-            != selection_bytes
     {
         return Err(mismatch("selection.json"));
     }
-    if encode(&report(&frozen_selection, &saved_report["holdout"])?)? != result_bytes {
+    let selection = design.selection(id, discovery_rows, selected_index, holdout_plan)?;
+    if sorted_bytes(&selection)? != selection_bytes {
+        return Err(mismatch("selection.json"));
+    }
+    let expected_plan = selection.holdout_plan.clone();
+    let report = selection.report(saved_report.holdout)?;
+    if sorted_bytes(&report)? != result_bytes {
         return Err(mismatch("result.json"));
     }
-    verify_run_and_read_variant_mean(&dir, &saved_report["holdout"], &holdout_plan)
+    verify_run_and_read_variant_mean(&dir, &report.holdout, &expected_plan)
         .map_err(|e| e.at("holdout"))?;
     Ok(CheckedSearch {
         question: design.plan.question,
-        selected_index,
-        report: saved_report,
-        replayed_runs: discovery_rows.len() + 1,
+        replayed_runs: report.discovery.len() + 1,
+        report,
     })
 }
