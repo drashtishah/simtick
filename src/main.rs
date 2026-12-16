@@ -30,10 +30,13 @@ fn main() -> ExitCode {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) if e.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
                 Err(e) => {
-                    eprintln!(
-                        "{}",
-                        serde_json::json!({"error":{"code":"stdout","message":e.to_string()}})
+                    let error = simtick::Error::new(
+                        "stdout",
+                        "stdout",
+                        e.to_string(),
+                        "Check destination space and permissions. Use status to find a run that finished before the output failed.",
                     );
+                    eprintln!("{}", serde_json::json!({"error":error}));
                     ExitCode::FAILURE
                 }
             }
