@@ -12,7 +12,7 @@ pub(super) fn capabilities() -> Value {
         "scope": "Offline paired experiments on fictional monthly equity paths. Results depend on model inputs and do not forecast real returns.",
         "usage": "simtick [--project DIR] [--json] COMMAND. JSON by default. PLAN is a JSON file or - for stdin.",
         "commands": [
-            "capabilities", "example [cap|carbon|custom]", "schema", "validate PLAN",
+            "capabilities", "example [cap|carbon|custom|lag]", "schema", "validate PLAN",
             "review --plan PLAN", "run PLAN", "status [--run ID]", "history",
             "review --run ID [--blind]", "inspect --run ID --seed S [--month M]",
             "logs --run ID [--seed S] [--month M] [--event E] [--severity L] [--limit N] [--offset N]",
@@ -35,12 +35,12 @@ pub(super) fn capabilities() -> Value {
         "weighting": {
             "choices": ["market", "equal", {"score":{"div":["earnings","market_cap"]}}],
             "operands": ["price","shares","market_cap","earnings","revenue","carbon_cost",{"constant":2}],
-            "syntax": "Nest two operands under add, sub, mul, div, min or max. Only current stock data. Check units yourself. Max 16 levels and 255 nodes. Undefined arithmetic fails.",
+            "syntax": "Nest two operands under add, sub, mul, div, min or max. Only stock data from the signal month. Check units yourself. Max 16 levels and 255 nodes. Undefined arithmetic fails.",
             "selection": "Rank positive scores descending, ties by ascending ID. Keep up to top_k and weight proportionally. Redistribute excess above cap proportionally. Too few eligible stocks to invest fully fails."
         },
         "units": "Annual USD flows and CO2 tonnes, USD/share price, USD/tonne carbon_price. Fractional margin, pass_through, cap and monthly_growth. Noise is monthly log revenue shock standard deviation.",
         "model": "Revenue compounds by (1 + monthly_growth) × exp(market + sector + company shocks). Annual earnings = revenue × margin - tonnes × carbon_price × (1 - pass_through). Fixed P/E, equity floored at 1% of opening value. No opening carbon charge.",
-        "timing": "Fully invested long only, free NAV 1 at month 0. Earn prior holdings' price returns before resetting at multiples of rebalance_months using same-close data and fills. Weights drift between decisions. No dividends, taxes, slippage or liquidation.",
+        "timing": "Fully invested long only, free NAV 1 at month 0. Earn prior holdings' price returns before resetting at multiples of rebalance_months using signals from signal_lag_months earlier (default 0). The initial allocation always uses month 0. Hold until a scheduled close has enough history. Weights drift between decisions. No dividends, taxes, slippage or liquidation.",
         "cost": "Even a scheduled final reset costs pre_nav × turnover × cost_bps / 10000. One-way turnover = half the sum of absolute weight trades. 0 <= cost_bps < 10000.",
         "review": "Use --blind to reason before reading prior findings. Omit --blind to see saved answers and outstanding questions. Use the answer_format template and cite manifest.json or paths under its sha256 key.",
         "logging": "Filter event by initial, hold or rebalance and severity by info or warning. A failed simulation has a separate failure.json accessible with status.",
@@ -96,7 +96,9 @@ pub(super) fn checklist(plan: &Plan, run_id: Option<&str>) -> Value {
         ),
     };
     let strategies = [&plan.control, variant];
-    let mut checks = vec!["Check the decision calendar, same-close fills and final reset costs."];
+    let mut checks = vec![
+        "Compare record.signal_month to each fill date, check final reset costs and challenge zero-lag fills.",
+    ];
     if strategies
         .iter()
         .any(|s| matches!(s.weighting, Weighting::Score(_)))

@@ -111,7 +111,7 @@ fn execute(mut archive: Archive<'_>, plan: &Plan, design: &Design) -> Result<Val
         "primary":plan.primary,"change":design.change,
         "paired_by":if design.alternative.is_some() {"aligned_background_shocks"}else{"shared_market"},
         "variant_minus_control":dist,"first_pairs":examples,"warning_events":warnings,
-        "scope":"Conditional on the synthetic model. Inspect the phase results, price floors and same-close trading before interpreting.",
+        "scope":"Conditional on the synthetic model. Inspect the phase results, price floors and signal timing before interpreting.",
         "next":[format!("inspect --run {id} --seed {}",plan.seeds[0]),format!("review --run {id}"),format!("verify --run {id}"),format!("replay --run {id}")]
     });
     archive.record("summary.json", &summary)?;

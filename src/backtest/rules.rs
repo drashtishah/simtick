@@ -12,6 +12,8 @@ pub struct Strategy {
     /// Fraction of total portfolio value at a decision, never a percentage.
     pub cap: Option<f64>,
     pub rebalance_months: u32,
+    /// Number of months from the signal close to the scheduled fill, except the opening endowment.
+    pub signal_lag_months: u32,
     /// Basis points per unit of one-way turnover.
     pub cost_bps: f64,
 }
@@ -23,6 +25,7 @@ impl Default for Strategy {
             top_k: None,
             cap: None,
             rebalance_months: 1,
+            signal_lag_months: 0,
             cost_bps: 10.0,
         }
     }

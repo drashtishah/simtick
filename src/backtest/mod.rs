@@ -19,6 +19,8 @@ pub struct Record {
     pub pre_nav: f64,
     pub pre_weights: BTreeMap<String, f64>,
     pub rebalanced: bool,
+    /// Observation producing these targets. None on a hold.
+    pub signal_month: Option<u32>,
     pub scores: BTreeMap<String, f64>,
     pub reasons: BTreeMap<String, String>,
     pub targets: BTreeMap<String, f64>,
@@ -103,9 +105,14 @@ pub fn run(market: &Market, strategy: &Strategy) -> Result<Backtest> {
                 *value /= growth;
             }
         }
-        let rebalanced = month % strategy.rebalance_months == 0;
-        let decision = if rebalanced {
-            rules::decide(&frame.stocks, strategy, month)?
+        let signal_month = match month {
+            0 => Some(0),
+            m if m % strategy.rebalance_months == 0 => m.checked_sub(strategy.signal_lag_months),
+            _ => None,
+        };
+        let rebalanced = signal_month.is_some();
+        let decision = if let Some(observed) = signal_month {
+            rules::decide(&market.frames[observed as usize].stocks, strategy, observed)?
         } else {
             rules::Decision::default()
         };
@@ -138,6 +145,7 @@ pub fn run(market: &Market, strategy: &Strategy) -> Result<Backtest> {
             pre_nav,
             pre_weights,
             rebalanced,
+            signal_month,
             scores: decision.scores,
             reasons: decision.reasons,
             targets: decision.targets,

@@ -34,10 +34,16 @@ The empty strategy `{}` defaults to market capitalization weights, monthly decis
 
 ## Read the records
 
-[The engine](mod.rs) checks the history for consecutive months from zero and stable stock IDs in the same order. [The rule evaluator](rules.rs) sees only a current stock. Join a record to its original market frame by month and stock ID to recover the inputs.
+[The engine](mod.rs) checks the history for consecutive months from zero and stable stock IDs in the same order. [The rule evaluator](rules.rs) sees only a stock from the signal month. Join a record to its original market frame by month and stock ID to recover the inputs.
 
 - Month zero starts fully invested at NAV 1, free of cost and turnover. There are no previous weights or trades.
 - Each subsequent close multiplies each previous weight by its price relative (current price divided by previous price). The sum multiplies the previous NAV to give `pre_nav`. Dividing each product by the sum gives `pre_weights`.
-- At multiples of the interval, including a scheduled final close, calculate scores and targets and assume trades fill at that same observed price. This simplifies execution and assumes immediate availability of the frame's financials. New weights earn returns starting in the following month. The final reset may incur costs even when no further return is observed.
+- At multiples of the interval, including a scheduled final close, apply the targets from the signal month at the current price. By default the signal and trade share a close. This assumes immediate availability of the frame's financials. New weights earn returns starting in the following month. The final reset may incur costs even when no further return is observed.
 - `trades` records signed target minus pre-trade weights. `cost` is pre-trade NAV × one-way turnover × cost in basis points / 10,000. Deduct it proportionally so closing weights still match the targets. A scheduled decision counts as `rebalanced` even if turnover is zero. On other dates scores, reasons, targets and trades are empty and the portfolio keeps its drifted weights.
 - Holdings are fractional and long only. Returns use prices alone. There are no dividends, cash flows, taxes, slippage or liquidation at the end. Floating-point rounding can leave negligible turnover even when weights should match exactly.
+
+## Delay a signal
+
+Set `signal_lag_months` to 1 for a monthly delay. Both accounts start endowed using month 0. At a scheduled close `t > 0`, use prices and financials as observed at `t − lag` to compute target weights. Fill those weights at month t prices. Hold if the observation would predate month 0. A lag of 1 therefore allows a month 1 reset to the original weights. Each record labels the observation as `signal_month`, or null on holds. Inspect a delayed reset to see its `lagged_signal` next to the fill frame.
+
+This is a fixed delay of the entire signal. A release calendar with mixed reporting delays and revised financials would need separate availability dates. A lagged market-cap strategy can trade even with fixed shares because it reverts to older targets. The [portfolio research note](../../docs/research/portfolio-methods.md) explains the timing test.

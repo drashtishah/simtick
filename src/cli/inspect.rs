@@ -50,6 +50,8 @@ struct Close<'a> {
     #[serde(flatten)]
     frame: &'a Frame,
     record: &'a Record,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lagged_signal: Option<&'a Frame>,
     opening_nav: f64,
     contributions: BTreeMap<&'a str, Contribution>,
     gross_return: f64,
@@ -130,7 +132,13 @@ fn close<'a>(market: &'a Market, path: &'a Backtest, month: u32) -> Result<Close
     {
         return Err(invalid());
     }
+    let lagged_signal = match record.signal_month {
+        Some(s) if s > month => return Err(invalid()),
+        Some(s) if s < month => Some(at(s)?.0),
+        _ => None,
+    };
     Ok(Close {
+        lagged_signal,
         frame,
         record,
         opening_nav,
@@ -162,7 +170,7 @@ pub(super) fn events(
             }
         }
         json!({
-            "run_id": id, "seed": seed, "arm": arm, "month": record.month, "phase": frame.phase,
+            "run_id": id, "seed": seed, "arm": arm, "month": record.month, "signal_month":record.signal_month, "phase": frame.phase,
             "severity": if floors.is_empty() { "info" } else { "warning" },
             "event": event, "valuation_floor": floors, "exclusions": exclusions, "capped": capped,
             "turnover": record.turnover, "cost": record.cost, "pre_nav": record.pre_nav, "nav": record.nav

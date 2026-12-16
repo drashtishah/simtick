@@ -162,3 +162,42 @@ fn extreme_price_ranges_cannot_silently_remove_holdings() {
     let market = history(&[&[1e200, 1.0], &[1e-200, 1.]]);
     assert!(run(&market, &equal).is_err());
 }
+
+#[test]
+fn a_signal_cannot_earn_an_earlier_return() {
+    let mut market = history(&[&[1., 1.], &[2., 1.], &[2.2, 1.]]);
+    for (i, frame) in market.frames.iter_mut().enumerate() {
+        frame.stocks[0].earnings = if i == 0 { 1. } else { 3. };
+        frame.stocks[1].earnings = 2.;
+    }
+    let mut s: Strategy =
+        serde_json::from_value(json!({"weighting":{"score":"earnings"},"top_k":1,"cost_bps":0}))
+            .unwrap();
+    let now = run(&market, &s).unwrap();
+    close(now.records[1].nav, 1.);
+    close(now.records[2].nav, 1.1);
+    s.signal_lag_months = 1;
+    let late = run(&market, &s).unwrap();
+    close(late.records[2].nav, 1.);
+    assert_eq!(late.records[2].signal_month, Some(1));
+    close(late.records[2].weights["S0"], 1.);
+    market.frames[2].stocks[0].price = 22.;
+    market.frames[2].stocks[0].earnings = -2.;
+    assert_eq!(late, run(&market, &s).unwrap());
+    s.signal_lag_months = 3;
+    let holding = run(&market, &s).unwrap();
+    assert!(!holding.records[1].rebalanced);
+    assert_eq!(holding.records[2].signal_month, None);
+}
+
+#[test]
+fn a_market_portfolio_preserves_units_across_the_full_history() {
+    let s = serde_json::from_str(include_str!("../scenarios/carbon.json")).unwrap();
+    let market = simtick::generator::generate(&s, 17).unwrap();
+    let result = run(&market, &Strategy::default()).unwrap();
+    let total = |f: &Frame| f.stocks.iter().map(|s| s.price * s.shares).sum::<f64>();
+    for (record, frame) in result.records.iter().zip(&market.frames) {
+        close(record.nav, total(frame) / total(&market.frames[0]));
+        close(record.turnover, 0.);
+    }
+}

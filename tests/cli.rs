@@ -166,3 +166,16 @@ fn failed_trials_cannot_pass_as_completed_runs() {
     assert_eq!(p.call(&["status"])["status"], "failed");
     assert_eq!(p.call(&["history"])["attempts"][0]["status"], "failed");
 }
+
+#[test]
+fn delayed_decision_can_be_traced_to_its_source_frame() {
+    let p = Project::new();
+    let result = p.start("lag");
+    let id = result["run_id"].as_str().unwrap();
+    let month = p.call(&["inspect", "--run", id, "--seed", "7", "--month", "7"]);
+    assert_eq!(month["variant"]["lagged_signal"]["month"], 6);
+    assert_eq!(month["variant"]["record"]["signal_month"], 6);
+    assert_eq!(month["control"]["record"]["signal_month"], 7);
+    assert_eq!(month["variant"]["lagged_signal"]["carbon_price"], 0.);
+    assert_eq!(month["variant"]["carbon_price"], 50.);
+}

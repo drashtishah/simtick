@@ -12,6 +12,7 @@ pub(super) enum Example {
     Cap,
     Carbon,
     Custom,
+    Lag,
 }
 
 pub(super) fn example(which: Example) -> Result<Plan> {
@@ -53,11 +54,25 @@ pub(super) fn example(which: Example) -> Result<Plan> {
                 values,
             };
         }
+        Example::Lag => {
+            plan.question =
+                "How does using month-old stock scores affect the strategy's net return?".into();
+            plan.hypothesis = "Delayed signals change the portfolio response to the charge.".into();
+            plan.primary = Metric::NetReturn;
+            plan.control.weighting = parse(br#"{"score":{"div":["earnings","revenue"]}}"#)?;
+            plan.comparison = Comparison::Rule {
+                field: "signal_lag_months".into(),
+                variant: Strategy {
+                    signal_lag_months: 1,
+                    ..plan.control.clone()
+                },
+            };
+        }
         Example::Custom => {
-            plan.question = "What happens to turnover when we weight by earnings yield?".into();
-            plan.hypothesis = "Earnings yield weighting increases one-way turnover.".into();
+            plan.question = "What happens to turnover when we weight by net profit margin?".into();
+            plan.hypothesis = "Profit margin weighting increases one-way turnover.".into();
             plan.primary = Metric::Turnover;
-            let weighting: Weighting = parse(br#"{"score":{"div":["earnings","market_cap"]}}"#)?;
+            let weighting: Weighting = parse(br#"{"score":{"div":["earnings","revenue"]}}"#)?;
             plan.comparison = Comparison::Rule {
                 field: "weighting".into(),
                 variant: Strategy {
