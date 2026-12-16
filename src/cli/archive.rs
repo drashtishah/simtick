@@ -9,12 +9,33 @@ use std::{
 };
 
 pub(super) const ENGINE: &str = env!("CARGO_PKG_VERSION");
+const GENERATOR: &str = "annual-pe-v2";
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Build {
+    source_sha256: String,
+    revision: Option<String>,
+    target: String,
+}
+
+impl Build {
+    pub fn current() -> Self {
+        Self {
+            source_sha256: env!("SIMTICK_SOURCE").into(),
+            revision: option_env!("SIMTICK_REVISION").map(String::from),
+            target: env!("SIMTICK_TARGET").into(),
+        }
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Manifest {
     pub run_id: String,
     pub engine: String,
     pub generator: String,
+    pub build: Option<Build>,
     pub sha256: BTreeMap<String, String>,
 }
 
@@ -41,7 +62,8 @@ impl<'a> Archive<'a> {
             manifest: Manifest {
                 run_id: id.into(),
                 engine: ENGINE.into(),
-                generator: "annual-pe-v1".into(),
+                generator: GENERATOR.into(),
+                build: Some(Build::current()),
                 sha256: BTreeMap::new(),
             },
         }
@@ -81,7 +103,12 @@ pub(super) fn verify_selected(
     include: impl Fn(&str) -> bool,
 ) -> Result<(Plan, Manifest)> {
     let manifest: Manifest = load(&dir.join("manifest.json"))?;
-    if manifest.run_id != id || manifest.engine != ENGINE || manifest.generator != "annual-pe-v1" {
+    let legacy = manifest.engine == "0.2.0"
+        && manifest.generator == "annual-pe-v1"
+        && manifest.build.is_none();
+    let current =
+        manifest.engine == ENGINE && manifest.generator == GENERATOR && manifest.build.is_some();
+    if manifest.run_id != id || !(current || legacy) {
         return Err(mismatch("manifest.json"));
     }
     let plan_bytes = fs::read(dir.join("plan.json")).map_err(|_| mismatch("plan.json"))?;
@@ -123,4 +150,21 @@ pub(super) fn verify_selected(
         }
     }
     Ok((plan, manifest))
+}
+
+/// Only mix fee experiments from the same source and target. Hash checking,
+/// inspection and replay remain available for compatible older archives.
+pub(super) fn require_current(manifest: &Manifest) -> Result<()> {
+    let current = Build::current();
+    if !manifest.build.as_ref().is_some_and(|saved| {
+        saved.source_sha256 == current.source_sha256 && saved.target == current.target
+    }) {
+        return Err(Error::new(
+            "different_build",
+            "manifest.build",
+            "The saved run has a different or unknown engine build",
+            "Run the original plan again in this build before changing fees. Preserve the old run",
+        ));
+    }
+    Ok(())
 }

@@ -1,6 +1,6 @@
 [package]
 name = "simtick"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 description = "Reproducible portfolio experiments in fictional markets"
 repository = "https://github.com/drashtishah/simtick"
@@ -15,6 +15,9 @@ schemars = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 serde_path_to_error = "0.1"
+sha2 = "0.10"
+
+[build-dependencies]
 sha2 = "0.10"
 
 [dev-dependencies]

@@ -98,6 +98,9 @@ enum Command {
     Verify {
         #[arg(long)]
         run: String,
+        /// Also rebuild each market from the saved plan and seed and compare its hash.
+        #[arg(long)]
+        regenerate: bool,
     },
     /// Verify, recalculate both portfolios on saved markets and compare the evidence.
     Replay {
@@ -184,10 +187,17 @@ impl Cli {
                 inspect::inspect(&dir, seed, month)
             }
             Command::Logs { run, filter } => query::logs(&locate(&run)?, &run, filter),
-            Command::Verify { run } => {
-                let (_, manifest) = archive::verify(&locate(&run)?, &run)?;
+            Command::Verify { run, regenerate } => {
+                let (plan, manifest) = archive::verify(&locate(&run)?, &run)?;
+                let count = if regenerate {
+                    Some(run::regenerate(&plan, &manifest)?)
+                } else {
+                    None
+                };
                 Ok(
-                    json!({"verified":true,"run_id":run,"matched_files":manifest.sha256.len(),"engine":manifest.engine,"generator":manifest.generator}),
+                    json!({"verified":true,"run_id":run,"matched_files":manifest.sha256.len(),
+                    "engine":manifest.engine,"generator":manifest.generator,"build":manifest.build,
+                    "regenerated_markets":count}),
                 )
             }
             Command::Replay { run } => run::replay(&locate(&run)?, &run),

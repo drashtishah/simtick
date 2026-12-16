@@ -123,6 +123,16 @@ fn measure(path: &Backtest, start: u32, end: u32) -> Result<Measures> {
     })
 }
 
+/// Screen a difference of returns, including a difference of two paired
+/// effects. Supply every arm so that large common terms remain visible.
+pub fn unresolved_return(delta: f64, months: u32, arms: &[f64]) -> bool {
+    let scale = arms.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+    let step = 8.0 * f64::EPSILON * scale;
+    let resolution = step * f64::from(months);
+    // Keep ordinary ties when an individual return resolves the tolerance.
+    (step > TIE || delta.abs() > TIE) && delta.abs() <= resolution
+}
+
 pub fn compare(
     seed: u64,
     scenario: &Scenario,
@@ -152,19 +162,18 @@ pub fn compare(
         let primary_delta = variant.get(primary) - control.get(primary);
         // Conservative screening heuristic, not a formal forward error bound.
         // Two enormous, nearly equal wealth paths can lose the entire contrast.
-        if matches!(primary, Metric::NetReturn) {
-            let scale = control.net_return.abs().max(variant.net_return.abs());
-            let step = 8.0 * f64::EPSILON * scale;
-            let resolution = step * f64::from(end - start);
-            // Keep ordinary ties when the two quoted returns themselves
-            // resolve the tie tolerance, even over a long common history.
-            if (step > TIE || primary_delta.abs() > TIE) && primary_delta.abs() <= resolution {
-                return Err(precision_error(
-                    start,
-                    end,
-                    "Return difference is unresolved at this scale and horizon",
-                ));
-            }
+        if matches!(primary, Metric::NetReturn)
+            && unresolved_return(
+                primary_delta,
+                end - start,
+                &[control.net_return, variant.net_return],
+            )
+        {
+            return Err(precision_error(
+                start,
+                end,
+                "Return difference is unresolved at this scale and horizon",
+            ));
         }
         Ok(Period {
             phase,

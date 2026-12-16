@@ -1,8 +1,8 @@
 use super::{
-    archive::{Archive, verify},
+    archive::{Archive, Manifest, verify},
     guidance,
     inspect::events,
-    io::{disk, encode, load, save, stamp},
+    io::{disk, encode, hash, load, save, stamp},
 };
 use serde_json::{Value, json};
 use simtick::{
@@ -141,12 +141,23 @@ pub(super) fn run(project: &Path, plan: Plan) -> Result<Value> {
     let result = execute(Archive::new(&tmp, &id, false), &plan, &design);
     if let Err(error) = &result {
         let failed = project.join("failures");
-        fs::create_dir_all(&failed).map_err(|e| disk(&failed, e))?;
-        save(
-            &tmp.join("failure.json"),
-            &json!({"run_id":id,"severity":"error","event":"failure","error":error}),
-        )?;
-        fs::rename(&tmp, failed.join(&id)).map_err(|e| disk(&tmp, e))?;
+        let record_failure = || -> Result<()> {
+            save(
+                &tmp.join("failure.json"),
+                &json!({"run_id":id,"severity":"error","event":"failure","error":error}),
+            )?;
+            fs::create_dir_all(&failed).map_err(|e| disk(&failed, e))?;
+            fs::rename(&tmp, failed.join(&id)).map_err(|e| disk(&tmp, e))
+        };
+        if let Err(write_error) = record_failure() {
+            let mut original = error.clone();
+            original.hint = format!(
+                "{}. Could not archive the failure ({write_error}). Check {}",
+                original.hint,
+                tmp.display()
+            );
+            return Err(original);
+        }
         return Err(error.clone().at(&format!("failures/{id}")));
     }
     fs::rename(&tmp, runs.join(id)).map_err(|e| disk(&tmp, e))?;
@@ -154,9 +165,40 @@ pub(super) fn run(project: &Path, plan: Plan) -> Result<Value> {
 }
 
 pub(super) fn replay(dir: &Path, id: &str) -> Result<Value> {
-    let (plan, _) = verify(dir, id)?;
-    execute(Archive::new(dir, id, true), &plan, &plan.validate()?)?;
+    let (plan, manifest) = verify(dir, id)?;
+    execute(Archive::new(dir, id, true), &plan, &plan.validate()?).map_err(|mut e| {
+        if super::archive::require_current(&manifest).is_err() {
+            e.hint = format!("Use the original {} build for exact replay. Hashes passed. This build computes different evidence",manifest.engine);
+        }
+        e
+    })?;
     Ok(
         json!({"run_id":id,"verified":true,"replayed":true,"source":"saved_markets","pairs":plan.seeds.len()}),
     )
+}
+
+/// Rebuild both sides of a scenario comparison. Never write to saved evidence.
+pub(super) fn regenerate(plan: &Plan, manifest: &Manifest) -> Result<usize> {
+    let design = plan.validate()?;
+    let mut count = 0;
+    for &seed in &plan.seeds {
+        let mut check = |name: &str, scenario| -> Result<()> {
+            let path = format!("{seed}/{name}");
+            if hash(&encode(&generate(scenario, seed)?)?) != manifest.sha256[&path] {
+                return Err(Error::new(
+                    "regeneration_mismatch",
+                    path,
+                    "The plan and seed produced a different market",
+                    "Compare source, generator and platform with the original build. Replay uses saved markets",
+                ));
+            }
+            count += 1;
+            Ok(())
+        };
+        check("market.json", &plan.scenario)?;
+        if let Some(other) = &design.alternative {
+            check("variant_market.json", other)?;
+        }
+    }
+    Ok(count)
 }

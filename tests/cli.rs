@@ -287,3 +287,108 @@ fn sensitivity_rejects_a_trial_where_the_fee_itself_is_the_treatment() {
         1
     );
 }
+
+#[test]
+fn regeneration_checks_the_saved_plan_to_market_link() {
+    use sha2::{Digest, Sha256};
+    let p = Project::new();
+    for (name, count) in [("carbon", 6), ("cap", 3)] {
+        let result = p.start(name);
+        let id = result["run_id"].as_str().unwrap();
+        let verify = ["verify", "--run", id, "--regenerate"];
+        let proof = p.call(&verify);
+        assert_eq!(proof["regenerated_markets"], count);
+        assert_eq!(proof["build"]["source_sha256"].as_str().unwrap().len(), 64);
+        let dir = p.0.path().join("runs").join(id);
+        let spec = dir.join("plan.json");
+        let meta = dir.join("manifest.json");
+        let mut plan: Value = serde_json::from_slice(&fs::read(&spec).unwrap()).unwrap();
+        // A self-consistent archive can still contain markets from a different plan.
+        plan["scenario"]["noise"]["market"] = json!(0.025);
+        let bytes = serde_json::to_vec(&plan).unwrap();
+        let mut manifest: Value = serde_json::from_slice(&fs::read(&meta).unwrap()).unwrap();
+        manifest["sha256"]["plan.json"] = json!(format!("{:x}", Sha256::digest(&bytes)));
+        fs::write(&spec, bytes).unwrap();
+        fs::write(&meta, serde_json::to_vec(&manifest).unwrap()).unwrap();
+        assert_eq!(p.call(&["verify", "--run", id])["verified"], true);
+        assert_eq!(
+            p.invoke(&verify, Value::Null, false)["error"]["code"],
+            "regeneration_mismatch"
+        );
+    }
+}
+
+#[test]
+fn different_builds_cannot_be_mixed_in_a_fee_study() {
+    let p = Project::new();
+    let result = p.start("cap");
+    let id = result["run_id"].as_str().unwrap();
+    let path = p.0.path().join("runs").join(id).join("manifest.json");
+    let mut manifest: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    manifest["build"]["source_sha256"] = json!("0".repeat(64));
+    for legacy in [false, true] {
+        if legacy {
+            manifest.as_object_mut().unwrap().remove("build");
+            manifest["engine"] = json!("0.2.0");
+            manifest["generator"] = json!("annual-pe-v1");
+        }
+        fs::write(&path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+        assert_eq!(p.call(&["verify", "--run", id])["verified"], true);
+        assert_eq!(
+            p.invoke(&["cost-sensitivity", "--run", id], Value::Null, false)["error"]["code"],
+            "different_build"
+        );
+        assert_eq!(
+            p.call(&["history"])["attempts"].as_array().unwrap().len(),
+            1
+        );
+    }
+}
+
+#[test]
+fn keep_original_error_when_archiving_the_failure_fails() {
+    let p = Project::new();
+    fs::write(p.0.path().join("failures"), b"occupied").unwrap();
+    let mut plan = p.call(&["example", "carbon"]);
+    plan["comparison"]["values"] = json!([1e308, 0., 0.]);
+    let result = p.invoke(&["run", "-"], plan, false);
+    assert_eq!(result["error"]["code"], "numeric_range");
+    assert!(
+        result["error"]["hint"]
+            .as_str()
+            .unwrap()
+            .contains(".pending-")
+    );
+    let pending = fs::read_dir(p.0.path().join("runs"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let failure: Value =
+        serde_json::from_slice(&fs::read(pending.join("failure.json")).unwrap()).unwrap();
+    assert_eq!(failure["error"]["code"], "numeric_range");
+    assert_eq!(
+        p.invoke(&["status"], Value::Null, false)["error"]["code"],
+        "io"
+    );
+}
+
+#[test]
+fn a_lost_fee_effect_cannot_be_called_a_tie() {
+    let p = Project::new();
+    let mut plan = p.call(&["example", "cap"]);
+    plan["seeds"] = json!([7]);
+    plan["primary"] = json!("net_return");
+    plan["scenario"]["phases"] =
+        json!([{"name":"rally","months":1,"monthly_growth":1e16,"carbon_price":0}]);
+    plan["control"]["cost_bps"] = json!(0.);
+    plan["comparison"]["variant"]["cost_bps"] = json!(0.);
+    let summary = p.invoke(&["run", "-"], plan, true);
+    let id = summary["run_id"].as_str().unwrap();
+    let args = ["cost-sensitivity", "--run", id, "--cost-bps", "1e-10"];
+    assert_eq!(
+        p.invoke(&args, Value::Null, false)["error"]["code"],
+        "analysis_precision"
+    );
+}

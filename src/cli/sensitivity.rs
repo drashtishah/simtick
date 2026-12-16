@@ -9,7 +9,7 @@ use super::{
 use serde_json::{Value, json};
 use simtick::{
     Error, Result,
-    analysis::{Metric, Pair, summarize},
+    analysis::{Metric, Pair, summarize, unresolved_return},
     experiment::{Comparison, Plan},
 };
 use std::path::Path;
@@ -71,6 +71,7 @@ pub(super) fn sensitivity(project: &Path, run_id: Option<String>, bps: f64) -> R
     };
     let first = locate(project, &id)?;
     let (plan, manifest) = verify(&first, &id)?;
+    super::archive::require_current(&manifest)?;
     let next = launch(project, at_cost(plan.clone(), bps)?)?;
     let second = locate(project, &next)?;
     let (_, other) = verify(&second, &next)?;
@@ -100,7 +101,29 @@ pub(super) fn sensitivity(project: &Path, run_id: Option<String>, bps: f64) -> R
         }
         base.push(a.overall.primary_delta);
         changed.push(b.overall.primary_delta);
-        effects.push(b.overall.primary_delta - a.overall.primary_delta);
+        let difference = b.overall.primary_delta - a.overall.primary_delta;
+        if matches!(plan.primary, Metric::NetReturn)
+            && unresolved_return(
+                difference,
+                plan.scenario.months(),
+                &[
+                    a.overall.control.net_return,
+                    a.overall.variant.net_return,
+                    b.overall.control.net_return,
+                    b.overall.variant.net_return,
+                ],
+            )
+        {
+            return Err(Error::new(
+                "analysis_precision",
+                path,
+                "Fee interaction is unresolved at this scale and horizon",
+                format!(
+                    "Inspect runs {id} and {next}. Reduce extreme growth or shorten the interval"
+                ),
+            ));
+        }
+        effects.push(difference);
     }
     Ok(json!({
         "primary":plan.primary,
