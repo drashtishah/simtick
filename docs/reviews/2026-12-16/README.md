@@ -6,6 +6,8 @@ Nine independent GPT-6.3 Astra reviewers inspected [the original engine](https:/
 
 ## What each reviewer checked
 
+The [follow-up testing review](testing-expansion.md) tracks the new search command, fault injection, calibration, cross-platform checks and calendar verification. See also [the original selection and denomination probes](search-and-units.md).
+
 Paths in this table start at the repository root. The links go to the detailed reviews.
 
 | Review | Implementation and tests | Evidence and disposition |
