@@ -139,8 +139,8 @@ impl<'a> Archive<'a> {
             }
         } else {
             fs::write(&path, bytes).map_err(|e| disk(&path, e))?;
+            self.manifest.sha256.insert(name.into(), hash(bytes));
         }
-        self.manifest.sha256.insert(name.into(), hash(bytes));
         Ok(())
     }
     pub fn finish(self) -> Result<()> {
@@ -253,4 +253,29 @@ pub(super) fn require_current(manifest: &Manifest) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_writing_collects_checksums_but_replay_still_checks_the_bytes() {
+        let project = tempfile::tempdir().unwrap();
+        let id = RunId::try_from("00000000000000000001-1".to_owned()).unwrap();
+        let mut writer = Archive::new(project.path(), &id, false);
+        writer.bytes("summary.json", b"{}").unwrap();
+        assert_eq!(writer.manifest.sha256["summary.json"], hash(b"{}"));
+
+        let mut replay = Archive::new(project.path(), &id, true);
+        replay.bytes("summary.json", b"{}").unwrap();
+        assert!(replay.manifest.sha256.is_empty());
+        let error = replay.bytes("summary.json", b"{} ").unwrap_err();
+        assert_eq!(error.code, "evidence_mismatch");
+        assert_eq!(error.field, "summary.json");
+        assert_eq!(
+            fs::read(project.path().join("summary.json")).unwrap(),
+            b"{}"
+        );
+    }
 }
