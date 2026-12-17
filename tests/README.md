@@ -36,7 +36,7 @@ cargo test --locked --release --test calibration -- --ignored --nocapture
 
 Following [NIST SP 800-142](https://csrc.nist.gov/pubs/sp/800/142/final), test interacting inputs together. All 144 combinations fit in a quick test. They span three weighting rules, two selection counts, two cap choices, three signal delays, two rebalance intervals and two fee levels. For seed 7, issue twice as many Kiln shares at the start. The opening quote falls from $24 to $12. Double shares and half prices cancel in market value and price relatives. Compare all records, and independently check the actual stock IDs. A raw-price rule serves as a negative control. The fixture assumes that price-sensitive rules stay out of the invariant group and that no near tie straddles the cutoff.
 
-The [CI workflow](../.github/workflows/verify.yml) runs the Rust and Python checks on Linux and macOS. A fixed Intel Mac reference checks July’s market shock, Kiln’s price, the signal date and closing NAV within explicit tolerances. This detects drift in one path. It gives no guarantee of byte-identical archives across platforms. The larger calibration runs on Linux.
+The [CI workflow](../.github/workflows/verify.yml) runs the Rust and Python checks on Linux, macOS and Windows. A fixed Intel Mac reference checks July’s market shock, Kiln’s price, the signal date and closing NAV within explicit tolerances. This detects drift in one path. It gives no guarantee of byte-identical archives across platforms. The larger calibration runs on Linux.
 
 ## Mutation testing
 

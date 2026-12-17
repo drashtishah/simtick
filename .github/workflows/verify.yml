@@ -2,7 +2,7 @@ name: Verify Simtick
 on:
   push:
     branches: [main]
-    paths: ['src/**', 'tests/**', 'verification/**', 'scenarios/**', 'Cargo.*', 'rust-toolchain.toml', 'build.rs', '.github/workflows/verify.yml']
+    paths: ['src/**', 'tests/**', 'verification/**', 'scenarios/**', 'Cargo.*', 'rust-toolchain.toml', 'build.rs', '.gitattributes', '.github/workflows/verify.yml']
   pull_request:
   workflow_dispatch:
 
@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -22,6 +22,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Check locked Rust and Python tests
+        shell: bash
+        env:
+          PYTHON: ${{ runner.os == 'Windows' && 'python' || 'python3' }}
+          PYTHONUTF8: '1'
         run: |
           rustup toolchain install --no-self-update
           rustc -vV
@@ -29,9 +33,9 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
           cargo build --locked
-          python3 verification/oracle.py -v
-          python3 verification/delayed.py -v
-          python3 verification/cost_sensitivity.py
+          "$PYTHON" verification/oracle.py -v
+          "$PYTHON" verification/delayed.py -v
+          "$PYTHON" verification/cost_sensitivity.py
       - name: Repeated sampling with steady and clustered volatility
         if: runner.os == 'Linux'
         run: cargo test --locked --release --test calibration -- --ignored --nocapture

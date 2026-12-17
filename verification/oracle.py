@@ -1,6 +1,7 @@
 """Check saved CLI results against a small rational-arithmetic model."""
 import json
 import math
+import os
 import statistics
 import subprocess
 import tempfile
@@ -10,7 +11,7 @@ from itertools import combinations
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BIN = ROOT / "target/debug/simtick"
+BINARY = ROOT / "target/debug" / ("simtick.exe" if os.name == "nt" else "simtick")
 
 
 def market(scenario):
@@ -103,7 +104,7 @@ class Oracle(unittest.TestCase):
             self.assertEqual(actual, expected, path)
 
     def setUp(self):
-        self.plan = json.loads(subprocess.check_output([BIN, "example"]))
+        self.plan = json.loads(subprocess.check_output([BINARY, "example"]))
         self.plan["seeds"] = [17]
         self.plan["scenario"]["noise"] = dict(market=0, sector=0, company=0)
         directory = tempfile.TemporaryDirectory()
@@ -111,7 +112,7 @@ class Oracle(unittest.TestCase):
         self.project = Path(directory.name)
 
     def launch(self):
-        return subprocess.run([BIN, "--project", self.project, "run", "-"],
+        return subprocess.run([BINARY, "--project", self.project, "run", "-"],
                               input=json.dumps(self.plan), text=True, capture_output=True)
 
     def verify(self, cap, interval=1, bps=10):
@@ -197,7 +198,7 @@ class Oracle(unittest.TestCase):
         self.assertTrue(summary["all_noise_zero"])
 
     def test_paired_uncertainty(self):
-        self.plan = json.loads(subprocess.check_output([BIN, "example", "cap"]))
+        self.plan = json.loads(subprocess.check_output([BINARY, "example", "cap"]))
         self.plan["seeds"] = list(range(1, 17))
         result = self.launch()
         self.assertEqual(result.returncode, 0, result.stderr)

@@ -9,11 +9,10 @@ from fractions import Fraction
 from pathlib import Path
 
 if __package__:
-    from .oracle import portfolio
+    from .oracle import BINARY, portfolio
 else:
-    from oracle import portfolio
+    from oracle import BINARY, portfolio
 
-BINARY = Path(__file__).resolve().parents[1] / "target/debug/simtick"
 SEEDS = list(range(1, 65))
 
 
