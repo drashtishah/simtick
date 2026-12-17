@@ -1,5 +1,7 @@
 # Redundancy review · Simtick 0.4.0
 
+The [cleanup follow-up](../2026-12-17-cleanup.md) records which changes shipped and how we checked them.
+
 **First recommendation** — Skip the extra checksum calculation after a successful replay comparison. Keep the comparison itself. The next small cleanups are one shared definition of zero noise and two pairs of identical test helpers.
 
 We reviewed [164b5a802119268d37ce6291b6b38f3d9d219036](https://github.com/drashtishah/simtick/tree/164b5a802119268d37ce6291b6b38f3d9d219036) with a clean working tree. All changes described as probes ran in disposable copies. This review changes documentation only.
