@@ -266,10 +266,17 @@ mod tests {
         let mut writer = Archive::new(project.path(), &id, false);
         writer.bytes("summary.json", b"{}").unwrap();
         assert_eq!(writer.manifest.sha256["summary.json"], hash(b"{}"));
+        writer.finish().unwrap();
+        let manifest = project.path().join("manifest.json");
+        let original = fs::read(&manifest).unwrap();
 
         let mut replay = Archive::new(project.path(), &id, true);
         replay.bytes("summary.json", b"{}").unwrap();
         assert!(replay.manifest.sha256.is_empty());
+        replay.finish().unwrap();
+        assert_eq!(fs::read(manifest).unwrap(), original);
+
+        let mut replay = Archive::new(project.path(), &id, true);
         let error = replay.bytes("summary.json", b"{} ").unwrap_err();
         assert_eq!(error.code, "evidence_mismatch");
         assert_eq!(error.field, "summary.json");

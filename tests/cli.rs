@@ -498,6 +498,8 @@ fn run_and_search_agree_on_each_source_of_randomness() {
         ("market", 0.01, false),
         ("sector", 0.01, false),
         ("company", 0.01, false),
+        ("market", 1e-20, false),
+        ("sector", 1e-20, false),
         ("company", 1e-20, false),
     ] {
         let mut noise = json!({"market":0.0, "sector":0.0, "company":0.0});
