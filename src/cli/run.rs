@@ -177,8 +177,7 @@ fn execute(mut archive: Archive<'_>, plan: &Plan, design: &Design) -> Result<Run
         .take(8)
         .map(|(&seed, &delta)| SeedDelta { seed, delta })
         .collect();
-    let noise = &plan.scenario.noise;
-    let deterministic = noise.company == 0. && noise.market == 0. && noise.sector == 0.;
+    let deterministic = plan.scenario.noise.is_zero();
     let precision = if deterministic {
         "All shocks are zero. Repeating seeds adds no information."
     } else if distribution.count == 1 {

@@ -488,3 +488,34 @@ fn id_errors_distinguish_bad_text_from_a_missing_run_or_search() {
     assert_eq!(missing["error"]["code"], "unknown_run");
     assert_eq!(p.call(&["verify", "--run", id])["verified"], true);
 }
+
+#[test]
+fn run_and_search_agree_on_each_source_of_randomness() {
+    let project = Project::new();
+    let mut design = project.call(&["search", "--example"]);
+    for (source, scale, deterministic) in [
+        ("market", -0.0, true),
+        ("market", 0.01, false),
+        ("sector", 0.01, false),
+        ("company", 0.01, false),
+        ("company", 1e-20, false),
+    ] {
+        let mut noise = json!({"market":0.0, "sector":0.0, "company":0.0});
+        noise[source] = json!(scale);
+        design["plan"]["scenario"]["noise"] = noise;
+        let summary = project.invoke(&["run", "-"], design["plan"].clone(), true);
+        assert_eq!(summary["all_noise_zero"], deterministic, "{source} {scale}");
+
+        let check = project.invoke(
+            &["search", "-", "--validate"],
+            design.clone(),
+            !deterministic,
+        );
+        if !deterministic {
+            assert_eq!(check["valid"], true, "{source} {scale}");
+        } else {
+            assert_eq!(check["error"]["code"], "invalid_search");
+            assert_eq!(check["error"]["field"], "plan.scenario.noise");
+        }
+    }
+}

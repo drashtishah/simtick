@@ -66,8 +66,7 @@ impl Search {
                 "Search requires a rule comparison",
             ));
         };
-        let noise = &self.plan.scenario.noise;
-        if noise.market == 0. && noise.company == 0. && noise.sector == 0. {
+        if self.plan.scenario.noise.is_zero() {
             return Err(invalid(
                 "plan.scenario.noise",
                 "All seeds would repeat the same market",

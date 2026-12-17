@@ -33,6 +33,18 @@ pub struct Noise {
     pub company: f64,
 }
 
+impl Noise {
+    /// Check the configured shock scales, even if tiny shocks round away in prices.
+    pub fn is_zero(&self) -> bool {
+        let Self {
+            market,
+            sector,
+            company,
+        } = *self;
+        market == 0.0 && sector == 0.0 && company == 0.0
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Phase {
