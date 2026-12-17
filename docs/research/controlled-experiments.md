@@ -23,6 +23,49 @@ With one seed both estimates are undefined. With several identical differences b
 
 For example, differences of −1, 1 and 3 percentage points give a mean of 1, a sample standard deviation of 2 and a standard error of about 1.15 percentage points. Three paths give little information about rare losses. See [Morris, White and Crowther (2019), Table 6](https://discovery.ucl.ac.uk/id/eprint/10066118/1/2019%20-%20Morris%20-%20simulation%20studies%20tutorial%20-%20stat%20med.pdf#page=13) for the corresponding calculation for a mean.
 
+## Monthly or quarterly?
+
+Keep the 40% stock cap in both portfolios. Restore the target weights monthly in one and quarterly in the other. Both pay 10 basis points on one-way turnover. The question is whether quarterly rebalancing improves the return after fees. Each pair shares the same prices for 12 months.
+
+| Seed | Monthly fees | Quarterly fees | Monthly strategy return | Quarterly strategy return | Quarterly minus monthly (percentage points) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 7 | 0.00004292 | 0.00002930 | −6.1533% | −6.1494% | +0.0039 |
+| 19 | 0.00009257 | 0.00004961 | +12.0462% | +12.0035% | −0.0427 |
+| 42 | 0.00005605 | 0.00003726 | +22.5016% | +22.5534% | +0.0517 |
+
+Fees are in [portfolio value units](indexmetrics.md), starting at 1. Returns cover the full year. We calculated differences before rounding. At the end of month one on seed 19, the monthly portfolio trimmed Kiln to 40%. The quarterly portfolio let Kiln’s weight drift to 41.15%. Kiln’s price fell from 25.1220 to 25.0454 the following month, while the portfolio as a whole gained. The extra exposure hurt the quarterly portfolio in that month. Its lower fees over the year did not offset the overall difference in holdings.
+
+Across the three pairs, the average return difference was +0.0043 percentage points, with sample standard deviation 0.0472 and Monte Carlo standard error 0.0273 percentage points. These three examples show how the ranking can reverse. They give little precision about the average effect even in this model.
+
+### Reproduce the comparison
+
+After the [release build](../../README.md#run-your-first-experiment), run this from the repository root with Python 3 and Bash. It makes a new local run. The two strategies differ only in the number of months between decisions.
+
+```sh
+python3 - <<'PY' | ./target/release/simtick run -
+import json
+import subprocess
+
+plan = json.loads(subprocess.check_output(["./target/release/simtick", "example", "cap"]))
+quarterly = plan["comparison"]["variant"]
+plan["control"] = quarterly.copy()
+plan["comparison"]["field"] = "rebalance_months"
+quarterly["rebalance_months"] = 3
+plan["primary"] = "net_return"
+plan["question"] = "How does quarterly rebalancing change net return relative to monthly rebalancing under a 40% cap?"
+plan["hypothesis"] = "Quarterly rebalancing improves net return."
+print(json.dumps(plan))
+PY
+```
+
+Use the returned ID in `./target/release/simtick inspect --run ID --seed 19 --month 2` to see the opening holdings and the stock contributions. Omit `--month 2` to compare both full-year results.
+
+### Why leave historical data aside?
+
+[Sullivan, Timmermann and White (1999), pp. 1647–1648](https://www.kevinsheppard.com/files/teaching/mfe/advanced-econometrics/Sullivan_Timmermann_White.pdf#page=2) explain how repeatedly selecting trading rules on the same observations can produce an apparent winner by chance. A practical use of Simtick is to choose a rule, outcome and failure condition before inspecting a reserved historical period.
+
+[Lezmi and colleagues (2020), §3.3.3 and Figure 27](https://arxiv.org/pdf/2007.04838#page=40) obtained different ranges of portfolio losses under two methods of generating market histories. Their study used models informed by observed data. Simtick uses fictional companies and specified scenarios. The shared idea is to examine how sensitive a conclusion is to the simulated path. A strategy can also fit the quirks of a simulator. Fresh simulations cannot establish a real-world advantage.
+
 ## Proposed checks for a study
 
 1. **Plan the precision.** Choose an acceptable standard error in the primary measure's units. Use a separate pilot to estimate `s`, then plan at least `max(2, ceil((s / target)^2))` fresh pairs. Revisit any pilot with zero observed dispersion to see whether the method could miss an infrequent event. Fix the batch before viewing its results. Report the achieved error even if it misses the target.

@@ -4,6 +4,12 @@
 
 Simtick is a Rust tool for testing portfolio strategies and exploring economic scenarios with synthetic stock market data. Use it to refine an idea before you backtest it on historical data.
 
+## Why simulate first?
+
+Do lower trading fees mean higher returns? In [one Simtick experiment](docs/research/controlled-experiments.md#monthly-or-quarterly), switching from monthly to quarterly rebalancing cut fees in all three simulated years. Yet in one year the quarterly portfolio earned less. Waiting until quarter-end left more money in a stock just before it fell.
+
+Try enough rules on the same historical data and [a winner can emerge by chance](https://doi.org/10.1111/0022-1082.00163). One way to challenge a result is to [replay the strategy across different simulated markets](https://arxiv.org/pdf/2007.04838#page=40). With Simtick you can trace a setback to individual trades and decide what to test on historical data you’ve kept aside.
+
 ## Two ways to run an experiment
 
 **Test a strategy.** Imagine a portfolio of four stocks. One company accounts for 57% of its value. What happens if you limit each stock to 40% at each monthly rebalance? Simtick runs both portfolios through the same rally, selloff and recovery.
