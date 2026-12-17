@@ -2,7 +2,8 @@
 
 Start with the [README](README.md) and the question under discussion. Follow the [Simtick skill](.agents/skills/simtick/SKILL.md) to run, explain, audit or change the engine. The owner has authorized incremental implementation and GitHub checkpoints. Make routine design decisions, explain them in plain language, and keep them reversible.
 
-- Give each assumption one home. Keep data generation, portfolio logic, analysis, storage and CLI concerns separate. Change only the files needed for the task.
+- Keep data generation, portfolio logic, analysis, storage and CLI concerns separate. Change only the files needed for the task.
+- Give each assumption and business rule one home in the engine. Derive expected results independently so a faulty formula cannot confirm itself.
 - Document each new piece with a tiny fictional example, expected result, units, limitations and how to reproduce it. Record proposals separately from accepted decisions.
 - Test both success and failure. Have a fresh agent review each part, verify the findings, and fix consequential issues before publishing. Check the staged diff and keep each checkpoint focused.
 - Keep private notes, credentials and local run output out of the public repository.
