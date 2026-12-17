@@ -12,6 +12,8 @@ For positive selected scores `s_i` and cap `c`, targets satisfy `w_i = min(c, λ
 
 ## Turnover and fees
 
+See [the IndexMetrics comparison](indexmetrics.md) for all five measures. A 25 bp charge on both purchases and sales corresponds to `cost_bps` of 50 on Simtick’s one-way turnover. The worked example separates fees paid from annualized performance drag.
+
 For a fully invested portfolio, sales and purchases balance before costs. One-way turnover equals either side, `T = Σ |target_i − drifted_i| / 2`. Both sets of weights use the same close. [MSCI IndexMetrics, June 2020, Turnover](https://www.msci.com/documents/10199/402635a5-fd5d-498e-985a-1bec8ff8d8b1) annualizes the result. Simtick sums it over the interval. Compare equal horizons.
 
 At pre-trade NAV 2, moving from 75/25 to 50/50 gives T = 0.25. At 100 basis points per unit of T the fee is 0.005 and NAV closes at 1.995. The initial endowment is free. A scheduled final reset costs money even if the experiment ends there. There is no liquidation. Report that last fee separately when it could change the ranking.

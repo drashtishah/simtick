@@ -65,6 +65,68 @@ fn drift_then_rebalance_at_the_last_close() {
     close(last.weights["S0"].value(), 0.5);
 }
 
+// See docs/research/indexmetrics.md for the matching annualized figures.
+#[test]
+fn quarterly_reviews_keep_period_totals_separate_from_annual_rates() {
+    use simtick::{
+        analysis::{Metric, compare},
+        scenario::Scenario,
+    };
+
+    // Use only the phase calendar. Prices below fix the path by hand.
+    let mut calendar: Scenario =
+        serde_json::from_str(include_str!("../scenarios/carbon.json")).unwrap();
+    calendar.phases.truncate(2);
+    calendar.phases[0].months = 2;
+    calendar.phases[1].months = 4;
+    let market = history(&[
+        &[20., 20.],
+        &[60., 20.],
+        &[60., 20.],
+        &[15., 45.],
+        &[12., 36.],
+        &[12., 36.],
+        &[12., 36.],
+    ]);
+    let quarterly = Strategy {
+        weighting: Weighting::Equal,
+        rebalance_months: 3,
+        cost_bps: BasisPoints::new(0.),
+        ..Strategy::default()
+    };
+    let free = run(&market, &quarterly).unwrap();
+    // Selling a quarter and buying a quarter costs 25 bps on each side.
+    let charged = run(
+        &market,
+        &Strategy {
+            cost_bps: BasisPoints::new(50.),
+            ..quarterly
+        },
+    )
+    .unwrap();
+    let reviews: Vec<_> = charged.records[1..]
+        .iter()
+        .filter(|r| r.rebalanced)
+        .collect();
+    assert_eq!(reviews.iter().map(|r| r.month).collect::<Vec<_>>(), [3, 6]);
+    // The stocks swap ranks at the review. Using last month's prices reverses the trade.
+    close(reviews[0].trades["S0"], 0.25);
+    close(reviews[0].turnover.value(), 0.25);
+    close(reviews[1].turnover.value(), 0.0);
+
+    let pair = compare(1, &calendar, Metric::NetReturn, &free, &charged).unwrap();
+    let result = &pair.overall.variant;
+    // The first review costs 0.001875 at NAV 1.5. Both stocks then lose 20%.
+    close(result.turnover.value(), 0.25);
+    close(result.fees.value(), 0.001875);
+    close(result.net_return.value(), 0.1985);
+    close(result.max_drawdown, 0.40075);
+    close(pair.overall.primary_delta, -0.0015);
+    // 50/50 enters four months and 75/25 enters two, one of each in phase one.
+    close(result.mean_hhi, 13. / 24.);
+    close(pair.phases[0].variant.mean_hhi, 9. / 16.);
+}
+
 #[test]
 fn falling_prices_charge_the_fee_on_current_wealth() {
     let market = history(&[&[4., 4.], &[2., 4.], &[1., 4.]]);
