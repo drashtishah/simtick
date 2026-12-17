@@ -1,17 +1,9 @@
 //! Exercise discovery and review against a disposable on-disk project.
-use serde_json::{Value, json};
-use std::{fs, path::Path, process::Command};
+pub mod common;
 
-fn cli(project: &Path, args: &[&str], success: bool) -> Value {
-    let out = Command::new(env!("CARGO_BIN_EXE_simtick"))
-        .arg("--project")
-        .arg(project)
-        .args(args)
-        .output()
-        .unwrap();
-    assert_eq!(out.status.success(), success, "{args:?} {out:?}");
-    serde_json::from_slice(if success { &out.stdout } else { &out.stderr }).unwrap()
-}
+use common::cli;
+use serde_json::json;
+use std::{fs, path::Path};
 
 fn start(project: &Path) -> String {
     let plan = cli(project, &["example", "cap"], true);

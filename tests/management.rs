@@ -1,22 +1,14 @@
+pub mod common;
+
+use common::cli;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{fs, path::Path, process::Command};
+use std::{fs, path::Path};
 
 const PREVIOUS: &str = "tests/fixtures/0.2.1";
 const SOURCE: &str = "01797420463912304000-53518";
 const SEARCH: &str = "tests/fixtures/0.2.1/searches/01797420182697340000-51526";
 const RULE: &str = "01797420182697905000-51526";
-
-fn cli(project: &Path, args: &[&str], success: bool) -> Value {
-    let out = Command::new(env!("CARGO_BIN_EXE_simtick"))
-        .arg("--project")
-        .arg(project)
-        .args(args)
-        .output()
-        .unwrap();
-    assert_eq!(out.status.success(), success, "{args:?} {out:?}");
-    serde_json::from_slice(if success { &out.stdout } else { &out.stderr }).unwrap()
-}
 
 fn sha(path: &Path) -> String {
     format!("{:x}", Sha256::digest(fs::read(path).unwrap()))

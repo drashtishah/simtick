@@ -1,17 +1,8 @@
-use serde_json::{Value, json};
-use std::{fs, path::Path, process::Command};
+pub mod common;
 
-fn cli(project: &Path, args: &[&str], success: bool) -> Value {
-    let out = Command::new(env!("CARGO_BIN_EXE_simtick"))
-        .current_dir(project)
-        .arg("--project")
-        .arg(project)
-        .args(args)
-        .output()
-        .unwrap();
-    assert_eq!(out.status.success(), success, "{args:?} {out:?}");
-    serde_json::from_slice(if success { &out.stdout } else { &out.stderr }).unwrap()
-}
+use common::cli_in_project as cli;
+use serde_json::{Value, json};
+use std::{fs, path::Path};
 
 fn run(project: &Path, plan: &Value) -> String {
     fs::write(project.join("input.json"), plan.to_string()).unwrap();

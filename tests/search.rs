@@ -1,19 +1,10 @@
+pub mod common;
+
+use common::cli_in_project as cli;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeSet, fs, path::Path, process::Command};
+use std::{collections::BTreeSet, fs, path::Path};
 use tempfile::tempdir;
-
-fn cli(project: &Path, args: &[&str], success: bool) -> Value {
-    let out = Command::new(env!("CARGO_BIN_EXE_simtick"))
-        .current_dir(project)
-        .arg("--project")
-        .arg(project)
-        .args(args)
-        .output()
-        .unwrap();
-    assert_eq!(out.status.success(), success, "{args:?} {out:?}");
-    serde_json::from_slice(if success { &out.stdout } else { &out.stderr }).unwrap()
-}
 
 fn read(path: impl AsRef<Path>) -> Value {
     serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
@@ -156,14 +147,29 @@ fn invalid_searches_never_start_discovery() {
     assert!(!p.join("searches").exists());
 }
 
+fn search_with_one_holdout(project: &Path) -> (Value, Value) {
+    let mut design = cli(project, &["search", "--example"], true);
+    design["holdout_count"] = json!(1);
+    declare(project, &design);
+    let response = cli(project, &["search", "design.json"], true);
+    (design, response)
+}
+
+fn verification_target(search_response: &Value) -> (&Path, [&str; 3]) {
+    let dir = Path::new(search_response["project"].as_str().unwrap());
+    let verify = [
+        "search",
+        "--verify",
+        search_response["search_id"].as_str().unwrap(),
+    ];
+    (dir, verify)
+}
+
 #[test]
 fn rehashing_selection_cannot_change_the_winner_or_hide_a_damaged_loser() {
     let tmp = tempdir().unwrap();
     let p = tmp.path();
-    let mut design = cli(p, &["search", "--example"], true);
-    design["holdout_count"] = json!(1);
-    declare(p, &design);
-    let search_response = cli(p, &["search", "design.json"], true);
+    let (design, search_response) = search_with_one_holdout(p);
     let id = search_response["search_id"].as_str().unwrap();
     let verify = ["search", "--verify", id];
     let dir = p.join("searches").join(id);
@@ -319,16 +325,8 @@ fn a_large_shared_control_cannot_hide_the_winning_return() {
 fn rehashing_cannot_disguise_a_different_selection_record() {
     let tmp = tempdir().unwrap();
     let p = tmp.path();
-    let mut design = cli(p, &["search", "--example"], true);
-    design["holdout_count"] = json!(1);
-    declare(p, &design);
-    let search_response = cli(p, &["search", "design.json"], true);
-    let dir = Path::new(search_response["project"].as_str().unwrap());
-    let verify = [
-        "search",
-        "--verify",
-        search_response["search_id"].as_str().unwrap(),
-    ];
+    let (_, search_response) = search_with_one_holdout(p);
+    let (dir, verify) = verification_target(&search_response);
     let frozen_selection = read(dir.join("selection.json"));
     assert_eq!(frozen_selection["holdout_plan"]["primary"], "mean_hhi");
     assert_eq!(
@@ -362,16 +360,8 @@ fn rehashing_cannot_disguise_a_different_selection_record() {
 fn a_matching_digest_cannot_hide_an_invalid_manifest() {
     let tmp = tempdir().unwrap();
     let p = tmp.path();
-    let mut design = cli(p, &["search", "--example"], true);
-    design["holdout_count"] = json!(1);
-    declare(p, &design);
-    let search_response = cli(p, &["search", "design.json"], true);
-    let dir = Path::new(search_response["project"].as_str().unwrap());
-    let verify = [
-        "search",
-        "--verify",
-        search_response["search_id"].as_str().unwrap(),
-    ];
+    let (_, search_response) = search_with_one_holdout(p);
+    let (dir, verify) = verification_target(&search_response);
     let id = search_response["result"]["holdout"]["run_id"]
         .as_str()
         .unwrap();
@@ -436,12 +426,7 @@ fn reject_ambiguous_selections_and_damaged_manifest_metadata() {
     let design = cli(p, &["search", "--example"], true);
     declare(p, &design);
     let search_response = cli(p, &["search", "design.json"], true);
-    let dir = Path::new(search_response["project"].as_str().unwrap());
-    let args = [
-        "search",
-        "--verify",
-        search_response["search_id"].as_str().unwrap(),
-    ];
+    let (dir, args) = verification_target(&search_response);
     for file in ["selection.json", "result.json"] {
         let path = dir.join(file);
         let original = fs::read_to_string(&path).unwrap();
