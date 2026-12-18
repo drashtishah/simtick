@@ -87,6 +87,8 @@ if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Run without -O for numerical checks")
     assert fit([(1, 2), (-2, -4)]) == 2
+    # Earlier fictional quarters in the three-route comparison, in percent.
+    assert fit([(Fraction(-2), Fraction(-1)), (Fraction(2), Fraction(1))]) == Fraction(1, 2)
     try:
         fit([(0, 1)])
     except ValueError:

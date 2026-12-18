@@ -31,6 +31,20 @@ In `sales_market` the only driver is g. Assume sector output growth of g for mat
 
 These are contemporaneous scenario assumptions. Changing Q2 leaves the Q1 calculations unchanged. Prescribed quarterly values guide all three monthly sales updates. There is no claim that a trader could observe the full quarter in advance. The comparison includes no fees, publication lags, fitted exposures or out-of-sample accuracy evidence.
 
+## Score all three routes on one fictional holding
+
+Hold Kiln for the same six months on the prescribed path. Fix the target as its simple price return, without fees or dividends. Materials output follows real GDP. At unchanged unit prices compare one-for-one sales, a fitted sales response and the direct unit-beta factor. Apply each separately.
+
+Use two earlier fictional quarters of (output growth, sales growth) in percent, (−2, −1) and (+2, +1). The through-zero slope is (2 + 2)/(4 + 4) = 0.5. Keep it fixed. Set Kiln’s comparison prices to $24, $23.28 and $22.8144, giving a six-month return of −4.94%. Neither comparison quarter enters the fit. Score the absolute difference from that same return.
+
+| Route | Six-month calculation | Return | Error in percentage points |
+| --- | --- | ---: | ---: |
+| One-for-one sales | 0.96 × 0.98 − 1 | −5.92% | 0.98 |
+| Fitted sales | 0.98 × 0.99 − 1 | −2.98% | 1.96 |
+| Direct factor | 0.90 × 0.98 − 1 | −11.80% | 6.86 |
+
+This example checks units and scoring. Changing only the closing observation to $23.28 makes the fitted route closest. Neither ranking establishes predictive power. The [Indian study](india-sales.md) evaluates year-on-year nominal sales growth. A real test of all three price routes would require aligned release histories, contemporaneous factor exposures and investable price outcomes. We did not transfer the Indian slopes to real quarterly GDP.
+
 ## Set the loss threshold first
 
 Require at least **10% six-month loss** for a fixed unit-beta holding. In `reverse_stress`, consider only supply with feedback. Enumerate Q1 GDP declines of n = 0 through 10 whole percent and return all losses and the first qualifying index. The fractional loss is 1 − (1 − 0.0175n)(1 − 0.01n). Every exact grid loss is a multiple of 0.000001, so round to that precision before testing equality. A 3% decline loses 8.0925%. A 4% decline loses 10.72%. A 30% loss threshold has no hit.

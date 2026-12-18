@@ -41,9 +41,8 @@ fn conditioning_changes_prices_and_rates_and_feedback_is_lagged() {
     );
 }
 
-#[test]
-fn prescribed_path_compares_separate_six_month_returns() {
-    let path = [
+fn prescribed() -> [Quarter; 2] {
+    [
         Quarter {
             gdp: -0.04,
             inflation: 0.02,
@@ -53,7 +52,12 @@ fn prescribed_path_compares_separate_six_month_returns() {
             gdp: -0.02,
             ..Quarter::default()
         },
-    ];
+    ]
+}
+
+#[test]
+fn prescribed_path_compares_separate_six_month_returns() {
+    let path = prescribed();
     assert_eq!(factor_returns(path, 0.).unwrap(), [0., 0.]);
     let [a, b] = factor_returns(path, 1.).unwrap();
     close(a, -0.1);
@@ -85,6 +89,31 @@ fn prescribed_path_compares_separate_six_month_returns() {
         frames[..4]
     );
     close(factor_returns(changed, 1.).unwrap()[0], a);
+}
+
+#[test]
+fn compare_all_routes_on_one_held_out_price_return() {
+    let companies = firms().companies;
+    let path = prescribed();
+    let sales_return = |response| {
+        let exposures = BTreeMap::from([("materials", response), ("apparel", 0.5)]);
+        let m = sales_market(&companies, path, &exposures).unwrap();
+        m.frames[6].stocks[0].price / m.frames[0].stocks[0].price - 1.
+    };
+    // The two training quarters in the note give a slope of 4/8.
+    let [a, b] = factor_returns(path, 1.).unwrap();
+    let predictions = [
+        sales_return(1.),
+        sales_return(0.5),
+        (1. + a) * (1. + b) - 1.,
+    ];
+    let errors = |end: f64| predictions.map(|r| (r - (end / 24. - 1.)).abs() * 100.);
+    for (actual, expected) in errors(22.8144).into_iter().zip([0.98, 1.96, 6.86]) {
+        close(actual, expected);
+    }
+    let [baseline, fitted, factor] = errors(23.28);
+    close(fitted, 0.02);
+    assert!(fitted < baseline && fitted < factor);
 }
 
 #[test]

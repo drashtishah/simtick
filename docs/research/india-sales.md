@@ -1,6 +1,6 @@
 # Does fitting sector sensitivity improve Indian sales estimates?
 
-**Keep the simpler benchmark for now.** In this small retrospective check, the fitted response missed the four held-out quarterly growth rates by more than the one-for-one rule for both groups. This is too little evidence for an investment signal or a permanent estimate of industry exposure.
+**Keep the simpler benchmark for now.** In this small retrospective check, the fitted response had a higher four-quarter mean absolute error than the one-for-one rule in each group. It beat the one-for-one rule in both groups in April–June 2025. This is too little evidence for an investment signal or a permanent estimate of industry exposure.
 
 ## What can be compared?
 
