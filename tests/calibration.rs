@@ -48,6 +48,7 @@ fn quarter() -> Scenario {
         pass_through: 0.0,
     };
     Scenario {
+        generation: Default::default(),
         companies: vec![company("large", 3_000_000.0), company("small", 1_000_000.0)],
         noise: Noise {
             market: 0.0,

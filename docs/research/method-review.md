@@ -46,5 +46,6 @@ Keep one ID in backticks for each method. Explain additions or retirements in th
 | Prices and sales | `valuation`, `noise`, `exposures`, `india` |
 | Stress | `pricing_news`, `exit`, `hazards`, `elasticity` |
 | Macroeconomics | `macro_condition`, `factor_route`, `reverse` |
+| Worldwide generation | `gdp_calibration`, `sales_stress` |
 | Portfolio rules | `allocation`, `accounting`, `execution`, `reports`, `index_groups`, `actions` |
 | Analysis and reproducibility | `precision`, `attribution`, `fees`, `selection`, `compatibility` |

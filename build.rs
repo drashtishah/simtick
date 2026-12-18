@@ -53,6 +53,7 @@ fn main() {
         "Cargo.lock",
         "rust-toolchain.toml",
         "scenarios/carbon.json",
+        "scenarios/wdi-growth.json",
         "src",
     ];
     let mut files = Vec::new();

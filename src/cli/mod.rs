@@ -10,6 +10,7 @@ mod ids;
 mod inspect;
 mod io;
 mod lineage;
+mod modes;
 mod query;
 mod review;
 mod run;
@@ -48,7 +49,11 @@ enum Command {
     Example {
         #[arg(value_enum, default_value = "cap")]
         example: Example,
+        #[command(flatten)]
+        generation: modes::Options,
     },
+    /// List worldwide WDI coverage or inspect one calibrated synthetic profile.
+    Economies { code: Option<String> },
     /// Print the versioned experiment JSON Schema.
     Schema {
         /// Return the standalone economic scenario schema.
@@ -76,6 +81,8 @@ enum Command {
     /// Generate a market directly from a scenario file or stdin. Omit the file for the built-in scenario.
     Generate {
         scenario: Option<PathBuf>,
+        #[command(flatten)]
+        generation: modes::Options,
         #[arg(long)]
         seed: u64,
         /// Print just one close, including the shocks, earnings and valuations.
@@ -188,6 +195,9 @@ enum Command {
 
 // Keep the stored report portable. Add location-aware argument vectors on output.
 fn add_commands(summary: &mut Value, project: &std::path::Path) {
+    if summary.get("generation").is_none() {
+        summary["generation"] = json!(simtick::scenario::Generation::default());
+    }
     if let Some(steps) = summary["next"].as_array() {
         let argv: Vec<Vec<_>> = steps
             .iter()
@@ -212,7 +222,11 @@ impl Cli {
         let locate = |id: &RunId| query::locate(p, id);
         let value = match self.command {
             Command::Capabilities => Ok(guidance::capabilities()),
-            Command::Example { example } => Ok(json!(examples::example(example)?)),
+            Command::Example {
+                example,
+                generation,
+            } => Ok(json!(generation.plan(example)?)),
+            Command::Economies { code } => modes::catalogue(code),
             Command::Schema { search: true, .. } => {
                 Ok(json!(schemars::schema_for!(search::Search)))
             }
@@ -233,10 +247,11 @@ impl Cli {
             Command::Search { .. } => search::demo(),
             Command::Generate {
                 scenario,
+                generation,
                 seed,
                 month,
                 full,
-            } => return examples::generate(scenario.as_deref(), seed, month, full),
+            } => return examples::generate(scenario.as_deref(), seed, month, full, generation),
             Command::Validate { plan } => {
                 let plan: Plan = io::input(&plan)?;
                 let d = plan.validate()?;

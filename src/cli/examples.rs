@@ -114,6 +114,7 @@ pub(super) fn generate(
     seed: u64,
     month: Option<u32>,
     full: bool,
+    generation: super::modes::Options,
 ) -> Result<Vec<u8>> {
     use super::io::{encode, hash, input, line};
     use serde_json::json;
@@ -126,6 +127,12 @@ pub(super) fn generate(
     } else {
         parse(include_bytes!("../../scenarios/carbon.json"))?
     };
+    let builtin = file.is_none()
+        || scenario == parse::<Scenario>(include_bytes!("../../scenarios/carbon.json"))?;
+    let mut scenario = generation.resolve(scenario)?;
+    if builtin {
+        super::modes::label_periods(&mut scenario);
+    }
     if let Some(m) = month
         && m > scenario.months()
     {
@@ -143,7 +150,7 @@ pub(super) fn generate(
     }
     if let Some(m) = month {
         let frame = &market.frames[m as usize];
-        return line(&json!({"seed":seed, "frame":frame}));
+        return line(&json!({"seed":seed, "generation":scenario.generation, "frame":frame}));
     }
     let floors = market
         .frames
@@ -152,6 +159,6 @@ pub(super) fn generate(
         .filter(|s| s.floor_applied)
         .count();
     line(
-        &json!({"seed":seed,"market_sha256":hash(&encode(&market)?),"companies":scenario.companies.len(),"months":scenario.months(),"floor_observations":floors,"next":"Repeat with --month N or --full to inspect the history."}),
+        &json!({"seed":seed,"generation":scenario.generation,"market_sha256":hash(&encode(&market)?),"companies":scenario.companies.len(),"months":scenario.months(),"floor_observations":floors,"next":"Repeat with --month N or --full to inspect the history."}),
     )
 }

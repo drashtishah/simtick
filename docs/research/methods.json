@@ -20,7 +20,7 @@
     "verdict": "Keep the reproducible teaching control",
     "limit": "No probability or fitted damage severity",
     "review": "docs/reviews/2026-12-18-perspectives.md",
-    "digest": "5163d2a7f1c8279cc86f72fd23619654ddc24a2ac6c3b996b9f310c4706322ea"
+    "digest": "2db9fee4172523d155a76cb597d673ee047baf58872c86af679d64170e685e79"
   },
   {
     "id": "noise",
@@ -64,7 +64,7 @@
     "verdict": "Use as a matched diagnostic",
     "limit": "Hypothetical sensitivities",
     "review": "docs/reviews/2026-12-18-improvements.md",
-    "digest": "ff853a0fbc777c831f9fce8dff806b6cd72d8500fac181e6ec0ad4c832b6752c"
+    "digest": "70a6afd3ba9db870fdcba8d3cb16f7f6bb38d02ac181181dc627237fb27464e3"
   },
   {
     "id": "india",
@@ -185,7 +185,7 @@
     "verdict": "Use conditional means for scenario checks",
     "limit": "No fitted forecasts",
     "review": "docs/reviews/2026-12-18-methods.md",
-    "digest": "a21e41659ba0199dd25aaf06d7e80897dd79dedcf8cfc60d51d93d0bb09ae4b0"
+    "digest": "aac4128dd395d75f75de52ff0ace543a1cbf4bff60eeaa96fc4ea8af7e52e619"
   },
   {
     "id": "factor_route",
@@ -206,7 +206,7 @@
     "verdict": "Use mutually exclusive routes",
     "limit": "Coefficients are illustrative",
     "review": "docs/reviews/2026-12-18-methods.md",
-    "digest": "189bf8b1a49183e82ab131f8b15e19e2c87c6ffe468680a12a31a9a2372ce0ac"
+    "digest": "cdd40bfff45b1cf15f55609b816895b2928c81cd42f8518dc2b5ed28621b3367"
   },
   {
     "id": "reverse",
@@ -226,7 +226,7 @@
     "verdict": "Report every tested point",
     "limit": "No likelihood ranking or continuous minimum",
     "review": "docs/reviews/2026-12-18-methods.md",
-    "digest": "b101f4ed972215a7d7cd9228dbf4da3bcca1a2d3d486d8165e699a7683152beb"
+    "digest": "be9e930d9ea44aeadf279602daa017131cc6c42d4f7b90bc39bc7c2e8db317d2"
   },
   {
     "id": "allocation",
@@ -376,7 +376,7 @@
     "verdict": "Require a paired uncertainty check",
     "limit": "Does not cover model error",
     "review": "docs/reviews/2026-12-18-improvements.md",
-    "digest": "958cf0d8035dcc88e54dd16feb9c06ba9297ba745de5225f2a4448a263cc0166"
+    "digest": "1a0cff77e3bd261f120d57352a046a7ec5a501d3e6cce69b22165863e716a581"
   },
   {
     "id": "attribution",
@@ -462,6 +462,63 @@
     "verdict": "Keep original evidence untouched",
     "limit": "No claim of cross-platform identity",
     "review": "docs/reviews/2026-12-18-methods.md",
-    "digest": "8337e1dae2e5f8fc011ba66c4f98324673a89d8c32b2bbc9b8e64c9ccb14f941"
+    "digest": "a0ba9fc94c4d48faeb54d95d6fdd11829923013b4160f37f8e3f1c869a08e1ce"
+  },
+  {
+    "id": "gdp_calibration",
+    "question": "Which monthly inputs can we derive from a complete GDP series?",
+    "note": "docs/research/worldwide.md",
+    "source": "NIST, §1.3.5.6, item 2",
+    "units": "Annual real percent converted to monthly growth fraction and monthly log shock SD",
+    "assumption": "Ten annual log increments, one common exposure, independent monthly draws with constant variance",
+    "control": "Original fictional market and independent product of ten gross factors",
+    "expected": "USA 2015–24 gives monthly growth 0.0020533669501116 and log SD 0.0056332487407064",
+    "adverse": "Reject incomplete economies and altered observations, growth rates and market scales",
+    "check": "tests/modes.rs#calibrated_plan_matches_usa_and_reproduces",
+    "files": [
+      "build.rs",
+      "scenarios/wdi-growth.json",
+      "src/cli/examples.rs",
+      "src/cli/guidance.rs",
+      "src/cli/mod.rs",
+      "src/cli/modes.rs",
+      "src/cli/run.rs",
+      "src/experiment.rs",
+      "src/scenario/generation.rs",
+      "src/scenario/mod.rs",
+      "tests/modes.rs",
+      "verification/wdi_growth.py"
+    ],
+    "verdict": "Keep a pinned, optional calibration for one market per scenario",
+    "limit": "Aggregate GDP is a proxy. No estimate of the joint distribution of economies or individual stock returns",
+    "review": "docs/reviews/2026-12-18-worldwide.md",
+    "digest": "618fff16fe3158b45aacc348586c71d454ac71181646fe4ad1b653c470f95517"
+  },
+  {
+    "id": "sales_stress",
+    "question": "Does a prescribed cumulative loss affect only the intended path and dates?",
+    "note": "docs/research/worldwide.md",
+    "source": "Górnicka, Ogawa and Xu, p. 21",
+    "units": "Percent of matched annual sales over a phase of n months",
+    "assumption": "Equal log shifts and no automatic recovery of the lost sales level",
+    "control": "Original fictional path or identical calibration, seed, costs and firms",
+    "expected": "For 25% over two months, the matched sales ratios are sqrt(0.75) then 0.75, remaining 0.75",
+    "adverse": "Reject an unrelated baseline, unresolved losses, masked sectors and growth substitutions",
+    "check": "tests/modes.rs#stress_applies_one_loss_over_the_target_phase",
+    "files": [
+      "src/cli/examples.rs",
+      "src/cli/mod.rs",
+      "src/cli/modes.rs",
+      "src/cli/run.rs",
+      "src/experiment.rs",
+      "src/generator/mod.rs",
+      "src/scenario/generation.rs",
+      "src/scenario/mod.rs",
+      "tests/modes.rs"
+    ],
+    "verdict": "Keep the explicit relative loss and verify the compounded multiplier",
+    "limit": "A chosen scenario has no estimated frequency. Prices can respond differently",
+    "review": "docs/reviews/2026-12-18-worldwide.md",
+    "digest": "b3216bf3435e549315b307cdd08d4c19fdc3d9ec27e79d9bcab9bd6c4fa4d162"
   }
 ]

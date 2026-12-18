@@ -15,7 +15,7 @@ pub(super) fn capabilities() -> Value {
         "scope": "Offline paired experiments on fictional monthly equity paths. Results depend on model inputs and do not forecast real returns.",
         "usage": "simtick [--project DIR] [--json] COMMAND. JSON by default. PLAN is a JSON file or - for stdin.",
         "commands": [
-            "capabilities", "example [cap|carbon|custom|lag|sector]", "schema [--scenario|--search]", "generate [SCENARIO] --seed S [--month M | --full]", "validate PLAN",
+            "capabilities", "economies [CODE]", "example [cap|carbon|custom|lag|sector] [--mode MODE] [--economy CODE] [--loss-pct P --phase N]", "schema [--scenario|--search]", "generate [SCENARIO] --seed S [--month M | --full] [--mode MODE] [--economy CODE] [--loss-pct P --phase N]", "validate PLAN",
             "search --example", "search FILE [--validate]", "search --verify SEARCH_ID",
             "review --plan PLAN", "run PLAN", "status [--run ID]", "history [--details]", "cost-sensitivity [--run ID] [--cost-bps BPS]",
             "attribution --run ID [--against SECOND_ID]",
@@ -25,6 +25,12 @@ pub(super) fn capabilities() -> Value {
             "verify --run ID [--regenerate]", "replay --run ID", "answer --run ID FILE"
         ],
         "generate": "Pass only the scenario object, or omit it for the built-in charged market (cap control and carbon variant). --full returns the exact market.json bytes. Redirect large outputs to a file.",
+        "generation_modes": {
+            "fictional": "Default. User-defined scenario, no country mapping.",
+            "calibrated": "Use --economy CODE to set common sales trend and market log shock scale from 2015–24 real GDP growth. Sector and company shocks remain fictional.",
+            "stress": "Relative sales level loss over one phase, default --loss-pct 25 --phase 2. Optional calibrated base with --economy CODE, otherwise retain the fictional trends and noise.",
+            "limits": "One economy or WDI aggregate per scenario. No sector growth overrides in calibrated or stress mode. Use the resolved scenario without adding another mode. See docs/research/worldwide.md."
+        },
         "design": {
             "rule": "Copy control into comparison.variant and change exactly one top-level strategy field named by comparison.field. Both use one market per seed.",
             "scenario": "Hold strategy and shocks fixed. Replace carbon_price or monthly_growth with comparison.values in phase order, one per phase.",
@@ -184,6 +190,9 @@ pub(super) fn checklist(plan: &Plan, run_id: Option<&RunId>) -> Value {
     }
     if plan.scenario.phases.iter().any(|p| p.noise.is_some()) {
         checks.push("Check each phase’s log variance and shared shock exposure. Higher log variance also changes mean sales at fixed growth.");
+    }
+    if !plan.scenario.generation.is_fictional() {
+        checks.push("Inspect scenario.generation. Verify the economy, input vintage and log conversions where present. Challenge the output-to-sales proxy and separate the hypothetical cumulative stress from random shocks.");
     }
     let checks = checks.join(" ");
     let questions = match run_id {

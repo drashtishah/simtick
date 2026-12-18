@@ -22,6 +22,12 @@ pub(super) struct RunSummary {
     pub question: String,
     pub hypothesis: String,
     pub primary: Metric,
+    // Omit the default so earlier fictional summaries replay byte for byte.
+    #[serde(
+        default,
+        skip_serializing_if = "simtick::scenario::Generation::is_fictional"
+    )]
+    pub generation: simtick::scenario::Generation,
     // Design carries arbitrary strategy fields or scenario phase values.
     pub change: Value,
     pub paired_by: Pairing,
@@ -55,6 +61,7 @@ pub(super) fn load_summary(dir: &Path, id: &RunId, plan: &Plan) -> Result<RunSum
     if summary.run_id != *id
         || summary.variant_minus_control.count != plan.seeds.len()
         || summary.primary != plan.primary
+        || summary.generation != plan.scenario.generation
         || summary.question != plan.question
         || summary.change != plan.validate()?.change
     {
@@ -192,6 +199,7 @@ fn execute(mut archive: Archive<'_>, plan: &Plan, design: &Design) -> Result<Run
         question: plan.question.clone(),
         hypothesis: plan.hypothesis.clone(),
         primary: plan.primary,
+        generation: plan.scenario.generation.clone(),
         change: design.change.clone(),
         paired_by: if design.alternative.is_some() {
             Pairing::AlignedBackgroundShocks

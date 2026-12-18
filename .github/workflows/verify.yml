@@ -32,6 +32,7 @@ jobs:
           "$PYTHON" verification/methods.py
           "$PYTHON" verification/test_methods.py -v
           "$PYTHON" verification/india_sales.py
+          "$PYTHON" verification/wdi_growth.py
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked

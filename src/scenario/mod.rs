@@ -1,5 +1,7 @@
 //! Economic inputs. See scenarios/README.md for units and interpretation.
+mod generation;
 use crate::{Error, Result};
+pub use generation::{Availability, Calibration, Generation, Profile, economies};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -7,6 +9,8 @@ use std::collections::{BTreeMap, HashSet};
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Scenario {
+    #[serde(default, skip_serializing_if = "Generation::is_fictional")]
+    pub generation: Generation,
     pub companies: Vec<Company>,
     pub noise: Noise,
     pub phases: Vec<Phase>,
@@ -238,6 +242,7 @@ impl Scenario {
                 "Use a nonnegative charge per tonne",
             )?;
         }
+        self.generation.validate(self)?;
         if (u64::from(self.months()) + 1) * self.companies.len() as u64 > 1_000_000 {
             return Err(invalid(
                 "phases",

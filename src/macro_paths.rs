@@ -128,6 +128,7 @@ pub fn sales_market(
     }
     generate(
         &Scenario {
+            generation: Default::default(),
             companies: companies.to_vec(),
             noise: Noise {
                 market: 0.,

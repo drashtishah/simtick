@@ -137,6 +137,21 @@ impl Plan {
         }
         let scenario = &self.scenario;
         scenario.validate().map_err(|e| e.at("scenario"))?;
+        if !scenario.generation.is_fictional()
+            && matches!(
+                self.comparison,
+                Comparison::Scenario {
+                    field: PhaseField::MonthlyGrowth,
+                    ..
+                } | Comparison::SectorGrowth { .. }
+            )
+        {
+            return Err(invalid(
+                "comparison.field",
+                "Cannot replace growth under a declared generation mode",
+                "Use a rule or carbon-price comparison, or specify fictional rates",
+            ));
+        }
         let company_count = scenario.companies.len();
         check_strategy(&self.control, company_count, "control")?;
         match &self.comparison {
