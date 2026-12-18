@@ -2,7 +2,7 @@ name: Verify Simtick
 on:
   push:
     branches: [main]
-    paths: ['src/**', 'tests/**', 'verification/**', 'scenarios/**', 'Cargo.*', 'rust-toolchain.toml', 'build.rs', '.gitattributes', '.github/workflows/verify.yml']
+    paths: ['docs/research/**', 'docs/reviews/**', 'src/**', 'tests/**', 'verification/**', 'scenarios/**', 'Cargo.*', 'rust-toolchain.toml', 'build.rs', '.gitattributes', '.github/workflows/verify.yml']
   pull_request:
   workflow_dispatch:
 
@@ -29,13 +29,20 @@ jobs:
         run: |
           rustup toolchain install --no-self-update
           rustc -vV
+          "$PYTHON" verification/methods.py
+          "$PYTHON" verification/test_methods.py -v
+          "$PYTHON" verification/india_sales.py
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
+          cargo test --locked --lib --bins --tests -- --list | "$PYTHON" verification/methods.py --rust-tests
           cargo build --locked
           "$PYTHON" verification/oracle.py -v
           "$PYTHON" verification/delayed.py -v
           "$PYTHON" verification/cost_sensitivity.py
+          "$PYTHON" verification/sector_sensitivity.py
+          "$PYTHON" verification/market_diagnostics.py
+          "$PYTHON" verification/selection.py --check
       - name: Repeated sampling with steady and clustered volatility
         if: runner.os == 'Linux'
         run: cargo test --locked --release --test calibration -- --ignored --nocapture
