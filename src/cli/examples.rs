@@ -13,6 +13,7 @@ pub(super) enum Example {
     Carbon,
     Custom,
     Lag,
+    Sector,
 }
 
 pub(super) fn example(which: Example) -> Result<Plan> {
@@ -37,6 +38,28 @@ pub(super) fn example(which: Example) -> Result<Plan> {
     };
     match which {
         Example::Cap => {}
+        Example::Sector => {
+            plan.question = "Does a 40% stock cap soften a one-month materials selloff?".into();
+            plan.hypothesis = "The cap reduces exposure to materials and limits the loss.".into();
+            plan.primary = Metric::NetReturn;
+            plan.seeds = vec![7];
+            plan.scenario.noise = simtick::scenario::Noise {
+                market: 0.,
+                sector: 0.,
+                company: 0.,
+            };
+            plan.scenario.phases.truncate(1);
+            let phase = &mut plan.scenario.phases[0];
+            phase.name = "selloff".into();
+            phase.months = 1;
+            phase.monthly_growth = 0.;
+            phase.carbon_price = 0.;
+            phase.sector_growth.insert("materials".into(), -0.028);
+            plan.control.cost_bps = simtick::units::BasisPoints::new(0.);
+            if let Comparison::Rule { variant, .. } = &mut plan.comparison {
+                variant.cost_bps = plan.control.cost_bps;
+            }
+        }
         Example::Carbon => {
             plan.question =
                 "How does an unexpected carbon charge change the market portfolio's net return?"

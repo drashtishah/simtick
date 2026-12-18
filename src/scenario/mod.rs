@@ -2,7 +2,7 @@
 use crate::{Error, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -52,6 +52,50 @@ pub struct Phase {
     pub months: u32,
     pub monthly_growth: f64,
     pub carbon_price: f64,
+    /// Replace monthly_growth for each listed sector. Omitted sectors inherit it.
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "unique_rates"
+    )]
+    #[schemars(with = "BTreeMap<String, f64>")]
+    pub sector_growth: BTreeMap<String, f64>,
+}
+
+impl Phase {
+    pub fn growth_for(&self, sector: &str) -> f64 {
+        self.sector_growth
+            .get(sector)
+            .copied()
+            .unwrap_or(self.monthly_growth)
+    }
+}
+
+// Reject conflicting prescriptions before deserialization can discard one.
+fn unique_rates<'de, D: serde::Deserializer<'de>>(
+    reader: D,
+) -> std::result::Result<BTreeMap<String, f64>, D::Error> {
+    use serde::de::{Error as _, MapAccess, Visitor};
+    struct Rates;
+    impl<'de> Visitor<'de> for Rates {
+        type Value = BTreeMap<String, f64>;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("one growth rate per sector")
+        }
+        fn visit_map<A: MapAccess<'de>>(
+            self,
+            mut map: A,
+        ) -> std::result::Result<Self::Value, A::Error> {
+            let mut rates = BTreeMap::new();
+            while let Some((sector, rate)) = map.next_entry()? {
+                if rates.insert(sector, rate).is_some() {
+                    return Err(A::Error::custom("duplicate sector growth rate"));
+                }
+            }
+            Ok(rates)
+        }
+    }
+    reader.deserialize_map(Rates)
 }
 
 fn invalid(field: impl Into<String>, hint: &str) -> Error {
@@ -80,6 +124,7 @@ impl Scenario {
             return Err(invalid("phases", "Supply at least one phase"));
         }
         let mut ids = HashSet::new();
+        let mut sectors = HashSet::new();
         for (i, company) in self.companies.iter().enumerate() {
             let path = |field: &str| format!("companies[{i}].{field}");
             if company.id.len() > 96 || company.id.trim().is_empty() || !ids.insert(&company.id) {
@@ -94,6 +139,7 @@ impl Scenario {
                     "Name the sector (up to 96 UTF-8 bytes)",
                 ));
             }
+            sectors.insert(&company.sector);
             for (key, value) in [
                 ("shares", company.shares),
                 ("revenue", company.revenue),
@@ -154,6 +200,18 @@ impl Scenario {
                 phase.monthly_growth > -1.0,
                 "Use fractional growth above -1",
             )?;
+            for (sector, &growth) in &phase.sector_growth {
+                let field = path(&format!("sector_growth[{sector:?}]"));
+                if !sectors.contains(sector) {
+                    return Err(invalid(field, "Match a company sector exactly"));
+                }
+                validate_number(
+                    field,
+                    growth,
+                    growth > -1.0,
+                    "Use fractional growth above -1",
+                )?;
+            }
             validate_number(
                 path("carbon_price"),
                 phase.carbon_price,

@@ -15,3 +15,21 @@ To isolate the charge, set `carbon_price` to zero in **both** the selloff and re
 Set all noise and growth inputs to zero. Kiln earns $2 million per year before July ($10 million × 20%). At 12 times earnings, one million shares are worth $24 each. Kiln and Forge each emit 1,000 tonnes and owe $50,000 annually in July. Kiln recovers 20% from customers and absorbs $40,000. Earnings fall to $1,960,000, so each share is worth $23.52. Forge recovers 80% and absorbs $10,000. Its price falls from $12 to $11.76. August prices are unchanged because July already reflected the ongoing bill.
 
 Run `cargo test --test market annual_charge_is_capitalized_once` to check the arithmetic. See the [generator](../src/generator/README.md) for assumptions and [research notes](../docs/research/synthetic-markets.md) for the source of the example.
+
+## Three ways to lose 2%
+
+Run `simtick example sector > sector.json`, then `simtick run sector.json`. With seed 7, inspect month 1. The example compares a 40% stock cap with uncapped market weights. No fees, carbon charges or shocks apply. The four opening equity values in millions are 24, 6, 6 and 6. Materials therefore starts at 30/42 of the market and 60% of the capped portfolio. Apparel has the rest.
+
+Change just the two indicated settings in the single phase and repeat each run. Growth is a fraction per month applied to annualised sales. A listed sector uses its own rate **in place of** the common rate. Leave the map out for common growth everywhere.
+
+| monthly_growth | sector_growth | Uncapped | Capped | Capped minus uncapped |
+| ---: | --- | ---: | ---: | ---: |
+| −0.02 | `{}` | −2% | −2% | 0 bp |
+| 0 | `{"materials":-0.028}` | −2% | −1.68% | +32 bp |
+| 0 | `{"apparel":-0.07}` | −2% | −2.8% | −80 bp |
+
+Kiln contributes +48 bp to the relative result in the materials case and Forge contributes −16 bp. The sign depends on which firms fall. These inputs are invented. No link from GDP to company revenue has been estimated.
+
+For a different question, replace the whole `comparison` in the materials example with `{"kind":"sector_growth","sector":"materials","values":[0]}`. That holds the strategy fixed and removes the decline. Give one rate above −1 per phase in order. Exact company sector names are required. Without an override in the next phase, common growth resumes from the changed level. With noise enabled, both paths still use identical shocks. There are no supplier spillovers.
+
+Run `cargo test --locked --test cli industry_selloffs` and, after a debug build, `python3 verification/oracle.py -v` for an independent multi-phase calculation.

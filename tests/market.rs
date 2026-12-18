@@ -339,6 +339,11 @@ fn uncertain_parsed_rates_do_not_turn_into_positive_scores() {
     let error = generate(&s, 7).unwrap_err();
     assert_eq!(error.code, "growth_precision");
     assert_eq!(error.field, "month[181].kiln");
+    for phase in &mut s.phases {
+        let growth = std::mem::take(&mut phase.monthly_growth);
+        phase.sector_growth.insert("materials".into(), growth);
+    }
+    assert_eq!(generate(&s, 7).unwrap_err().code, "growth_precision");
     s.phases[2].carbon_price = 2499.99;
     let m = generate(&s, 7).unwrap();
     assert!((m.frames[181].stocks[0].earnings - 8.).abs() < 1e-7);
@@ -387,4 +392,40 @@ fn noise_that_rounds_to_a_unit_multiplier_preserves_sales_and_eligibility() {
         assert_eq!(a.stocks, b.stocks);
     }
     assert_eq!(tiny.frames[181].stocks[0].earnings, 0.);
+}
+
+#[test]
+fn sector_growth_replaces_the_trend_and_preserves_draws_and_levels() {
+    let mut input = serde_json::json!(example());
+    input["phases"] = serde_json::json!([
+        {"name":"dip","months":2,"monthly_growth":-0.02,"sector_growth":{"materials":0.0},"carbon_price":0},
+        {"name":"recovery","months":1,"monthly_growth":0.1,"carbon_price":0}
+    ]);
+    let mut changed: Scenario = serde_json::from_value(input.clone()).unwrap();
+    input["phases"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("sector_growth");
+    let base = generate(&serde_json::from_value(input).unwrap(), 7).unwrap();
+    let treatment = generate(&changed, 7).unwrap();
+    for (a, b) in base.frames.iter().zip(&treatment.frames) {
+        assert_eq!(a.market_shock, b.market_shock);
+        assert_eq!(a.stocks[2..], b.stocks[2..]);
+        for (x, y) in a.stocks.iter().zip(&b.stocks) {
+            assert_eq!(x.company_shock, y.company_shock);
+            assert_eq!(x.sector_shock, y.sector_shock);
+        }
+    }
+    changed.noise = serde_json::from_str(r#"{"market":0,"sector":0,"company":0}"#).unwrap();
+    let path = generate(&changed, 7).unwrap();
+    assert_eq!(path.frames[1].stocks[3].revenue, 2_940_000.);
+    assert_eq!(path.frames[2].stocks[0].revenue, 10_000_000.);
+    assert_eq!(path.frames[3].stocks[0].revenue, 11_000_000.);
+    assert_eq!(path.frames[3].stocks[1].revenue, 5_500_000.);
+}
+
+#[test]
+fn duplicate_sector_growth_is_ambiguous() {
+    let input = r#"{"name":"dip","months":1,"monthly_growth":0,"carbon_price":0,"sector_growth":{"a":0,"a":0.1}}"#;
+    assert!(serde_json::from_str::<simtick::scenario::Phase>(input).is_err());
 }

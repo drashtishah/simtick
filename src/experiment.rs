@@ -1,5 +1,10 @@
 //! Resolve the treatment before generating a path. An experiment has exactly one control.
-use crate::{Error, Result, analysis::Metric, backtest::Strategy, scenario::Scenario};
+use crate::{
+    Error, Result,
+    analysis::Metric,
+    backtest::Strategy,
+    scenario::{Phase, Scenario},
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -33,6 +38,10 @@ pub enum Comparison {
         #[serde(deserialize_with = "field_name")]
         #[schemars(with = "PhaseField")]
         field: PhaseField,
+        values: Vec<f64>,
+    },
+    SectorGrowth {
+        sector: String,
         values: Vec<f64>,
     },
 }
@@ -159,44 +168,94 @@ impl Plan {
                     alternative: None,
                 })
             }
-            Comparison::Scenario { field, values } => {
-                let mut variant_scenario = scenario.clone();
-                if values.len() != variant_scenario.phases.len() {
+            Comparison::Scenario { field, values } => self.phase_design(
+                values,
+                json!({"kind":"scenario","field":field}),
+                |phase, value| {
+                    std::mem::replace(
+                        match field {
+                            PhaseField::CarbonPrice => &mut phase.carbon_price,
+                            PhaseField::MonthlyGrowth => &mut phase.monthly_growth,
+                        },
+                        value,
+                    )
+                },
+            ),
+            Comparison::SectorGrowth { sector, values } => {
+                if !scenario.companies.iter().any(|c| c.sector == *sector) {
                     return Err(invalid(
-                        "comparison.values",
-                        "Phase count mismatch",
-                        "Set one number for each phase in order",
+                        "comparison.sector",
+                        "Unknown sector",
+                        "Match a company sector exactly",
                     ));
                 }
-                let mut control_values = Vec::new();
-                for (phase, value) in variant_scenario.phases.iter_mut().zip(values) {
-                    let target = match field {
-                        PhaseField::CarbonPrice => &mut phase.carbon_price,
-                        PhaseField::MonthlyGrowth => &mut phase.monthly_growth,
-                    };
-                    control_values.push(*target);
-                    *target = *value;
-                }
-                if control_values == *values {
-                    return Err(invalid(
-                        "comparison.values",
-                        "No change",
-                        "Change at least one phase value",
-                    ));
-                }
-                variant_scenario.validate().map_err(|mut e| {
-                    // The base was valid, so this points at the overridden phase.
-                    if let Some((phase, _)) = e.field.split_once('.') {
-                        e.field = phase.replace("phases", "comparison.values");
-                    }
-                    e
-                })?;
-                Ok(Design {
-                    change: json!({"kind":"scenario","field":field,"control":control_values,"variant":values}),
-                    alternative: Some(variant_scenario),
-                    strategy: self.control.clone(),
-                })
+                self.phase_design(
+                    values,
+                    json!({"kind":"sector_growth","sector":sector}),
+                    |phase, value| {
+                        let original = phase.growth_for(sector);
+                        phase.sector_growth.insert(sector.clone(), value);
+                        original
+                    },
+                )
             }
         }
+    }
+
+    fn phase_design(
+        &self,
+        values: &[f64],
+        mut change: Value,
+        replace: impl Fn(&mut Phase, f64) -> f64,
+    ) -> Result<Design> {
+        let mut alternative = self.scenario.clone();
+        if values.len() != alternative.phases.len() {
+            return Err(invalid(
+                "comparison.values",
+                "Phase count mismatch",
+                "Set one number for each phase in order",
+            ));
+        }
+        let original: Vec<_> = alternative
+            .phases
+            .iter_mut()
+            .zip(values)
+            .map(|(phase, &value)| replace(phase, value))
+            .collect();
+        alternative.validate().map_err(|mut e| {
+            // The base was valid, so this points at the overridden phase.
+            if let Some((phase, _)) = e.field.split_once('.') {
+                e.field = phase.replace("phases", "comparison.values");
+            }
+            e
+        })?;
+        // A common rate can be masked by overrides for every company.
+        let effective = self
+            .scenario
+            .phases
+            .iter()
+            .zip(&alternative.phases)
+            .any(|(a, b)| {
+                a.carbon_price != b.carbon_price
+                    || self
+                        .scenario
+                        .companies
+                        .iter()
+                        .any(|c| a.growth_for(&c.sector) != b.growth_for(&c.sector))
+            });
+        if !effective {
+            return Err(invalid(
+                "comparison.values",
+                "No change",
+                "Change at least one effective phase value",
+            ));
+        }
+        change["control"] = json!(original);
+        change["variant"] = json!(values);
+        Ok(Design {
+            change,
+            alternative: Some(alternative),
+            strategy: self.control.clone(),
+        })
     }
 }

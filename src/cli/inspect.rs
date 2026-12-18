@@ -32,7 +32,7 @@ pub(super) fn inspect(dir: &Path, seed: u64, month: Option<u32>) -> Result<Value
     let separate_market: Market;
     let variant_market = match plan.comparison {
         Comparison::Rule { .. } => &control_market,
-        Comparison::Scenario { .. } => {
+        Comparison::Scenario { .. } | Comparison::SectorGrowth { .. } => {
             separate_market = load(&dir.join("variant_market.json"))?;
             &separate_market
         }

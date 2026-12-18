@@ -189,7 +189,6 @@ pub fn generate(scenario: &Scenario, seed: u64) -> Result<Market> {
     let mut frames = vec![opening];
     let mut precision = vec![SalesPrecision::default(); scenario.companies.len()];
     for phase in &scenario.phases {
-        let relative_step = growth_input_step(phase.monthly_growth);
         for _ in 0..phase.months {
             let previous_frame = frames.last().expect("opening frame exists");
             let market_shock = streams.advance(&scenario.noise);
@@ -207,10 +206,11 @@ pub fn generate(scenario: &Scenario, seed: u64) -> Result<Market> {
                 .zip(&mut precision)
             {
                 let (sector_shock, company_shock) = streams.shocks(company, &scenario.noise);
+                let growth = phase.growth_for(&company.sector);
                 let revenue = sales.advance(
                     previous_stock.revenue,
-                    phase.monthly_growth,
-                    relative_step,
+                    growth,
+                    growth_input_step(growth),
                     (market_shock + sector_shock + company_shock).exp(),
                 );
                 frame.stocks.push(value_company(

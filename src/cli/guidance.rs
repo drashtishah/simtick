@@ -15,7 +15,7 @@ pub(super) fn capabilities() -> Value {
         "scope": "Offline paired experiments on fictional monthly equity paths. Results depend on model inputs and do not forecast real returns.",
         "usage": "simtick [--project DIR] [--json] COMMAND. JSON by default. PLAN is a JSON file or - for stdin.",
         "commands": [
-            "capabilities", "example [cap|carbon|custom|lag]", "schema [--scenario|--search]", "generate [SCENARIO] --seed S [--month M | --full]", "validate PLAN",
+            "capabilities", "example [cap|carbon|custom|lag|sector]", "schema [--scenario|--search]", "generate [SCENARIO] --seed S [--month M | --full]", "validate PLAN",
             "search --example", "search FILE [--validate]", "search --verify SEARCH_ID",
             "review --plan PLAN", "run PLAN", "status [--run ID]", "history [--details]", "cost-sensitivity [--run ID] [--cost-bps BPS]",
             "reproduce RUN_ID [--from DIR]", "compare LEFT RIGHT [--from DIR]", "archive RUN_ID [--to DIR]",
@@ -27,6 +27,7 @@ pub(super) fn capabilities() -> Value {
         "design": {
             "rule": "Copy control into comparison.variant and change exactly one top-level strategy field named by comparison.field. Both use one market per seed.",
             "scenario": "Hold strategy and shocks fixed. Replace carbon_price or monthly_growth with comparison.values in phase order, one per phase.",
+            "sector_growth": "Within a phase, sector_growth maps exact sector names to replacement monthly sales growth. To change one sector alone set comparison.kind to sector_growth with sector and one value per phase in values.",
             "limits": "1 to 10000 distinct u64 seeds. Use integers through 9007199254740991 with binary64 JSON clients. Validate the resolved plan before running. At most 1000000 companies × frames per history including month 0. Validate before running. Start small to check storage."
         },
         "primary": {
@@ -48,7 +49,7 @@ pub(super) fn capabilities() -> Value {
             "selection": "Rank positive scores descending. Group scores within 8 × binary64 epsilon relative to each descending group leader. Break cutoff ties by ascending ID and retain original scores for weights. Keep up to top_k and weight proportionally. Redistribute excess above cap proportionally. Too few eligible stocks to invest fully fails."
         },
         "units": "Annual USD flows and CO2 tonnes, USD/share price, USD/tonne carbon_price. Fractional margin, pass_through, cap and monthly_growth. Noise is monthly log revenue shock standard deviation.",
-        "model": "Revenue compounds by (1 + monthly_growth) × exp(market + sector + company shocks). Annual earnings = revenue × margin - tonnes × carbon_price × (1 - pass_through). Fixed P/E, equity floored at 1% of opening value. No opening carbon charge.",
+        "model": "Revenue compounds by (1 + effective growth) × exp(market + sector + company shocks). Use the sector rate when present and monthly_growth otherwise. Annual earnings = revenue × margin - tonnes × carbon_price × (1 - pass_through). Fixed P/E, equity floored at 1% of opening value. No opening carbon charge.",
         "timing": "Fully invested long only, free NAV 1 at month 0. Earn prior holdings' price returns before resetting at multiples of rebalance_months using signals from signal_lag_months earlier (default 0). The initial allocation always uses month 0. Hold until a scheduled close has enough history. Weights drift between decisions. No dividends, taxes, slippage or liquidation.",
         "cost": "Even a scheduled final reset costs pre_nav × turnover × cost_bps / 10000. One-way turnover = half the sum of absolute weight trades. 0 <= cost_bps < 10000.",
         "precision_limits":"Check earnings near break-even and near the valuation floor. While a company’s shock multiplier equals one the generator carries sales rounding residuals across months and can report growth_precision near break-even. The generator allows eight binary64 epsilons of the larger annual flow plus half an input step in partial pass-through times the gross bill. Unresolved comparisons of returns or fees can fail with analysis_precision. For saved comparisons read precision_warning before interpreting a difference. Review attribution_warning on inspected closes.",
@@ -74,7 +75,7 @@ pub(super) fn capabilities() -> Value {
             "runs/ID/{plan,summary,manifest,review}.json",
             "runs/ID/reproduction.json (reproductions only)",
             "runs/ID/SEED/{market,control,variant,pair}.json",
-            "runs/ID/SEED/variant_market.json (scenario only)",
+            "runs/ID/SEED/variant_market.json (scenario or sector_growth)",
             "runs/ID/SEED/events.jsonl"
         ]
     })
@@ -112,6 +113,11 @@ pub(super) fn checklist(plan: &Plan, run_id: Option<&RunId>) -> Value {
             field.as_str(),
             "Compare resolved strategies and use identical market frames for each pair.",
             variant,
+        ),
+        Comparison::SectorGrowth { .. } => (
+            "sector_growth",
+            "Keep draws and the strategy fixed. Check the effective trend for the named sector and an unchanged stock outside it.",
+            &plan.control,
         ),
         Comparison::Scenario { field, .. } => (
             match field {
@@ -157,6 +163,14 @@ pub(super) fn checklist(plan: &Plan, run_id: Option<&RunId>) -> Value {
         }
     ) {
         checks.push("Separate concentration from performance. With fixed shares and zero lag an uncapped market control may never trade. Try a control that trades too.");
+    }
+    if plan
+        .scenario
+        .phases
+        .iter()
+        .any(|p| !p.sector_growth.is_empty())
+    {
+        checks.push("Compare sector trends to the common rate. Overrides replace it for that phase. Trace the new level into the next month.");
     }
     let checks = checks.join(" ");
     let questions = match run_id {

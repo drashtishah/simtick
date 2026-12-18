@@ -15,16 +15,17 @@ BINARY = ROOT / "target/debug" / ("simtick.exe" if os.name == "nt" else "simtick
 
 
 def market(scenario):
-    growth = Fraction(1)
+    growth = {c["id"]: Fraction(1) for c in scenario["companies"]}
     opening = dict(name="opening", months=1, monthly_growth=0, carbon_price=0)
     frames = []
     for phase in [opening] + scenario["phases"]:
         for _ in range(phase["months"]):
-            growth *= 1 + phase["monthly_growth"]
             charge = phase["carbon_price"]
             stocks = []
             for c in scenario["companies"]:
-                sales = c["revenue"] * growth
+                rate = phase.get("sector_growth", {}).get(c["sector"], phase["monthly_growth"])
+                growth[c["id"]] *= 1 + rate
+                sales = c["revenue"] * growth[c["id"]]
                 bill = charge * c["tonnes"] * (1 - c["pass_through"])
                 profit = sales * c["margin"] - bill
                 minimum = Fraction(c["revenue"]) * c["margin"] / 100
@@ -146,6 +147,12 @@ class Oracle(unittest.TestCase):
             start = end
         self.check(read("pair"), dict(seed=17, phases=phases,
                                       overall=period("overall", 0, start)), "pair")
+
+    def test_industry_paths(self):
+        phases = self.plan["scenario"]["phases"]
+        phases[0]["sector_growth"] = {"materials": 0}
+        phases[1]["sector_growth"] = {"materials": -0.028, "apparel": -0.07}
+        self.verify(Fraction(2, 5))
 
     def test_carbon(self):
         self.verify(Fraction(2, 5))

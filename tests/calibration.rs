@@ -59,6 +59,7 @@ fn quarter() -> Scenario {
             months: 3,
             carbon_price: 0.0,
             monthly_growth: 0.0,
+            sector_growth: Default::default(),
         }],
     }
 }

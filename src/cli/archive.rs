@@ -14,7 +14,7 @@ use std::{
 };
 
 pub(super) const ENGINE: &str = env!("CARGO_PKG_VERSION");
-const GENERATOR: &str = "annual-pe-v3";
+const GENERATOR: &str = "annual-pe-v4";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -158,6 +158,7 @@ pub(super) fn supported_build(engine: &str, generator: &str, build: Option<&Buil
         "0.2.1" | "0.3.0" | "0.4.0" => {
             generator == "annual-pe-v2" && build.is_some_and(Build::well_formed)
         }
+        "0.4.1" => generator == "annual-pe-v3" && build.is_some_and(Build::well_formed),
         ENGINE => generator == GENERATOR && build.is_some_and(Build::well_formed),
         _ => false,
     }
@@ -199,7 +200,10 @@ pub(super) fn verify_selected(
         .try_exists()
         .map_err(|_| mismatch(lineage::FILE))?
     {
-        if !matches!(manifest.engine.as_str(), "0.3.0" | "0.4.0" | ENGINE) {
+        if !matches!(
+            manifest.engine.as_str(),
+            "0.3.0" | "0.4.0" | "0.4.1" | ENGINE
+        ) {
             return Err(mismatch(lineage::FILE));
         }
         expected.insert(lineage::FILE.into());
@@ -266,7 +270,10 @@ mod tests {
         assert!(supported_build("0.4.0", "annual-pe-v2", Some(&build)));
         assert!(!supported_build("0.4.0", "annual-pe-v3", Some(&build)));
         assert!(!supported_build(ENGINE, "annual-pe-v2", Some(&build)));
-        assert!(supported_build(ENGINE, "annual-pe-v3", Some(&build)));
+        assert!(supported_build("0.4.1", "annual-pe-v3", Some(&build)));
+        assert!(!supported_build("0.4.1", "annual-pe-v4", Some(&build)));
+        assert!(!supported_build(ENGINE, "annual-pe-v3", Some(&build)));
+        assert!(supported_build(ENGINE, "annual-pe-v4", Some(&build)));
     }
 
     #[test]

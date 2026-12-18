@@ -566,3 +566,82 @@ fn a_fee_interaction_needs_four_resolvable_fee_totals() {
     assert_eq!(error["error"]["code"], "analysis_precision");
     assert_eq!(error["error"]["field"], "7/pair.json");
 }
+
+#[test]
+fn industry_selloffs_can_reverse_the_cap_effect_at_the_same_market_loss() {
+    let p = Project::new();
+    for (common, rates, effect) in [
+        (0., json!({"materials":-0.028}), 0.0032),
+        (0., json!({"apparel":-0.07}), -0.008),
+        (0., json!({"materials":-0.016,"apparel":-0.03}), -0.0016),
+        (-0.02, json!({}), 0.),
+    ] {
+        let mut plan = p.call(&["example", "sector"]);
+        let phase = &mut plan["scenario"]["phases"][0];
+        phase["monthly_growth"] = json!(common);
+        phase["sector_growth"] = rates;
+        let run = p.invoke(&["run", "-"], plan, true);
+        let id = run["run_id"].as_str().unwrap();
+        let close = p.call(&["inspect", "--run", id, "--seed", "7", "--month", "1"]);
+        assert!((close["control"]["net_return"].as_f64().unwrap() + 0.02).abs() < 1e-14);
+        assert!((run["first_pairs"][0]["delta"].as_f64().unwrap() - effect).abs() < 1e-14);
+        assert_eq!(p.call(&["replay", "--run", id])["pairs"], 1);
+    }
+}
+
+#[test]
+fn compare_sector_paths_checks_the_effective_treatment() {
+    let p = Project::new();
+    let mut plan = p.call(&["example", "sector"]);
+    plan["comparison"] = json!({"kind":"sector_growth","sector":"materials","values":[0.]});
+    let run = p.invoke(&["run", "-"], plan.clone(), true);
+    let id = run["run_id"].as_str().unwrap();
+    let close = p.call(&["inspect", "--run", id, "--seed", "7", "--month", "1"]);
+    assert_eq!(close["variant"]["stocks"][0]["revenue"], 10_000_000.);
+    assert_eq!(close["control"]["stocks"][0]["revenue"], 9_720_000.);
+    assert_eq!(
+        p.call(&["verify", "--run", id, "--regenerate"])["regenerated_markets"],
+        2
+    );
+    assert_eq!(p.call(&["replay", "--run", id])["pairs"], 1);
+    for (sector, values) in [
+        ("materials", json!([-0.028])),
+        ("apparel", json!([0.])),
+        ("unknown", json!([0.01])),
+        ("materials", json!([])),
+        ("materials", json!([-1.])),
+    ] {
+        plan["comparison"] = json!({"kind":"sector_growth","sector":sector,"values":values});
+        p.invoke(&["validate", "-"], plan.clone(), false);
+    }
+    plan["comparison"] = json!({"kind":"scenario","field":"monthly_growth","values":[0.02]});
+    plan["scenario"]["phases"][0]["sector_growth"]["apparel"] = json!(0.);
+    p.invoke(&["validate", "-"], plan.clone(), false);
+    for rates in [json!({"materials":-1.}), json!({"Materials":0.02})] {
+        plan["scenario"]["phases"][0]["sector_growth"] = rates;
+        assert_eq!(
+            p.invoke(&["validate", "-"], plan.clone(), false)["error"]["code"],
+            "invalid_scenario"
+        );
+    }
+}
+
+#[test]
+fn sector_comparison_resolves_inherited_and_explicit_rates_in_order() {
+    let p = Project::new();
+    let mut plan = p.call(&["example", "sector"]);
+    plan["scenario"]["phases"] = json!([
+        {"name":"up","months":1,"monthly_growth":0.1,"carbon_price":0},
+        {"name":"down","months":1,"monthly_growth":-0.05,"sector_growth":{"materials":-0.2},"carbon_price":0}
+    ]);
+    plan["comparison"] = json!({"kind":"sector_growth","sector":"materials","values":[0.,0.1]});
+    let run = p.invoke(&["run", "-"], plan, true);
+    assert_eq!(run["change"]["control"], json!([0.1, -0.2]));
+    let id = run["run_id"].as_str().unwrap();
+    let close = p.call(&["inspect", "--run", id, "--seed", "7", "--month", "2"]);
+    assert_eq!(close["control"]["stocks"][0]["revenue"], 8_800_000.);
+    assert_eq!(close["variant"]["stocks"][0]["revenue"], 11_000_000.);
+    for side in ["control", "variant"] {
+        assert_eq!(close[side]["stocks"][2]["revenue"], 4_180_000.);
+    }
+}
