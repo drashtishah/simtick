@@ -1,0 +1,7 @@
+group,document,date,unit,sales_2024_m,sales_2025_m,price,volume_mix,organic,net_scope,acquisitions,disposals,hyperinflation,currency_line,fx_only,extreme_price_in_currency,reported
+Nestlé,release,2026-02-19,CHF,91354,89490,2.8,0.8,3.5,0.1,,,,-5.7,,,-2.0
+Nestlé,restatement,2026-03-23,CHF,,89490,2.8,0.8,3.5,,,,,,,,
+Danone,release,2026-02-20,EUR,27376,27283,1.8,2.7,4.5,-0.4,,,0.6,-5.0,,,-0.3
+Danone,filing,2026-03-04,EUR,27376,27283,1.8,2.7,4.5,-0.4,,,0.6,-5.0,,,-0.3
+Unilever,release,2026-02-12,EUR,52479,50503,2.0,1.5,3.5,,0.6,-1.8,,-5.9,-6.3,0.5,-3.8
+Unilever,annual,2026-03-12,EUR,52479,50503,2.0,1.5,3.5,,0.6,-1.8,,-5.9,-6.3,0.5,-3.8

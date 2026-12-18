@@ -37,6 +37,9 @@ jobs:
           "$PYTHON" verification/sector_output.py
           "$PYTHON" verification/dated_sales.py
           "$PYTHON" verification/dependence.py
+          "$PYTHON" verification/price_bridge.py
+          "$PYTHON" verification/asia_activity.py
+          "$PYTHON" verification/auto_demand.py
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked

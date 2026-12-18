@@ -53,3 +53,4 @@ Keep one ID in backticks for each method. Explain additions or retirements in th
 | Multi-country portfolios | `country_factors`, `fx_translation` |
 | Dated comparisons | `dated_sales`, `dependence`, `persistence` |
 | Regional and liquidity extensions | `regional_factor`, `account_currency`, `partial_fills` |
+| Company activity | `auto_demand`, `asia_activity`, `price_bridge` |

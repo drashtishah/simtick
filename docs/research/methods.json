@@ -766,5 +766,65 @@
     "limit": "Volumes are assumed, fee funding is proportional and residual orders expire. Target caps may be missed",
     "review": "docs/reviews/2026-12-18-validation.md",
     "digest": "e90921edf64c8e3a500270530fb1e78ea407c20f630027fb53d838dfc5da1bc7"
+  },
+  {
+    "id": "auto_demand",
+    "question": "Does the rest of a national car market track each make?",
+    "note": "docs/research/auto-demand.md",
+    "source": "CSO December 2025, Table 4",
+    "units": "Quarterly counts, annual change in percent, error in percentage points",
+    "assumption": "One pooled slope on 2024 simple growth applied to 2025 with the make removed from both market counts",
+    "control": "Beat one for one and rolling prior by at least 1 point each, inspect flat growth",
+    "expected": "20 of 120 to 24 of 134 gives 20% own growth against 10% for the remainder",
+    "adverse": "Change one make and its total together, remove UK and re-estimate Ireland, reject empty remainder",
+    "check": "verification/auto_demand.py#check",
+    "files": [
+      "verification/auto_demand.csv",
+      "verification/auto_demand.py"
+    ],
+    "verdict": "Misses the hurdle overall and in the separate Irish check",
+    "limit": "UK first registrations include used imports. Withhold the two-country factory-new verdict. Counts arrive together.",
+    "review": "docs/reviews/2026-12-18-exposure.md",
+    "digest": "26336a6c972eea85e6e53bbe6f99b077695f7a8728978b6ce22f1e486bc40a9f"
+  },
+  {
+    "id": "asia_activity",
+    "question": "Does clothing inflation improve a Japanese retailer’s monthly sales estimate?",
+    "note": "docs/research/asia-activity.md",
+    "source": "Fast Retailing Japan, year to August 2025, p. 1",
+    "units": "Monthly year-on-year percentages and absolute error in points",
+    "assumption": "Compound lagged same-store plus online customer growth with prior national clothing and footwear CPI",
+    "control": "Require 0.50 point gain against prior sales, customers and a fixed 2024 spending adjustment",
+    "expected": "10% more customers with 5% higher spend gives 15.5% growth",
+    "adverse": "Reject late inputs, simulate the stale March release and omit each month",
+    "check": "verification/asia_activity.py#check",
+    "files": [
+      "verification/asia_activity.csv",
+      "verification/asia_activity.py"
+    ],
+    "verdict": "Misses the hurdle. CPI increases 2025 error against customers alone",
+    "limit": "One brand, national proxy basket and dated copies that cannot exclude earlier disclosures",
+    "review": "docs/reviews/2026-12-18-exposure.md",
+    "digest": "f3ffd4601e9715265f94bc2b096c256a776155c7d26444780a7a507f7ebf8654"
+  },
+  {
+    "id": "price_bridge",
+    "question": "Does adding disclosed FX reconcile sales at three consumer groups?",
+    "note": "docs/research/price-bridge.md",
+    "source": "Unilever 2025 results, p. 12",
+    "units": "Local currency millions, annual percent changes and percentage-point contributions",
+    "assumption": "Use each 2025 results convention and hold back later reports for comparison only",
+    "control": "Omit FX only. Require every gap at most 0.30 point and at least 0.50 point lower mean error",
+    "expected": "Sequential +10% and -10% give -1% while equal contributions cancel",
+    "adverse": "Missing separate FX withholds verdict. Test a single breach and a later revision",
+    "check": "verification/price_bridge.py#check",
+    "files": [
+      "verification/price_bridge.csv",
+      "verification/price_bridge.py"
+    ],
+    "verdict": "Withhold the pure FX conclusion. Whole currency lines reconcile within rounding",
+    "limit": "Bundled effects at two groups, four unchecked later fields and one year",
+    "review": "docs/reviews/2026-12-18-exposure.md",
+    "digest": "245d3741af5a4e1983824e1f9e000bb704f524bdaa37ae54c3bc140d8fefc2b6"
   }
 ]
