@@ -131,6 +131,36 @@ fn exact_participation_uses_marked_amounts() {
 }
 
 #[test]
+fn recurring_fractions_preserve_an_exact_quarter_trade() {
+    // Starting at half each, the closing values differ by 1/2 NAV.
+    // A self-financing rebalance transfers half that difference.
+    let mut p = Plan {
+        method: Method::Equal,
+        reviews: [1].into(),
+        liquidity: Some(Liquidity {
+            volume: [("S0".into(), 1.), ("S1".into(), 1.)].into(),
+            limit: Some(0.25),
+            impact: BasisPoints::new(0.),
+        }),
+        ..Plan::default()
+    };
+    for (opening, first) in [(3., 2.), (3., 4.), (7., 8.), (11., 20.), (13., 1.)] {
+        let m = path(&[&[opening, opening], &[first, first + opening]]);
+        p.liquidity.as_mut().unwrap().limit = Some(0.25);
+        let rows = run(&m, &p).unwrap();
+        assert_eq!(rows[1].orders["S0"], 0.25);
+        assert_eq!(rows[1].orders["S1"], -0.25);
+        p.liquidity.as_mut().unwrap().limit = Some(0.25_f64.next_down());
+        assert_eq!(run(&m, &p).unwrap_err().field, "liquidity");
+
+        // The next quote above the boundary is a real violation.
+        let higher = path(&[&[opening, opening], &[first, (first + opening).next_up()]]);
+        p.liquidity.as_mut().unwrap().limit = Some(0.25);
+        assert_eq!(run(&higher, &p).unwrap_err().field, "liquidity");
+    }
+}
+
+#[test]
 fn final_sale_replaces_final_reset_and_opening_cost_compounds() {
     let m = path(&[&[1., 1.], &[3., 1.]]);
     let mut p = Plan {
@@ -286,4 +316,20 @@ fn ex_prices_use_only_the_actions_of_existing_holdings() {
     close(dividend[3].nav.value(), 2.);
     p.actions.get_mut(&(1, "S0".into())).unwrap().split = f64::NAN;
     assert_eq!(run(&m, &p).unwrap_err().field, "actions");
+}
+
+#[test]
+fn unchanged_thirds_need_no_liquidity() {
+    let m = path(&[&[2., 2., 2.], &[2., 2., 2.]]);
+    let p = Plan {
+        method: Method::Equal,
+        reviews: [1].into(),
+        liquidity: Some(Liquidity {
+            volume: (0..3).map(|i| (format!("S{i}"), 1.)).collect(),
+            limit: Some(0.),
+            impact: BasisPoints::new(0.),
+        }),
+        ..Plan::default()
+    };
+    assert!(run(&m, &p).unwrap()[1].orders.is_empty());
 }

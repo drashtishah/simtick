@@ -255,7 +255,43 @@ fn targets(market: &Market, plan: &Plan, signal: u32, fill: u32) -> Result<Weigh
     Ok(weights)
 }
 
-fn drift(market: &Market, plan: &Plan, prior: &Close) -> Result<(Nav, BTreeMap<String, f64>)> {
+// Keep the low bits until the order has been formed. Rounding each marked
+// holding and the NAV separately can otherwise change a binding volume test.
+#[derive(Clone, Copy, Default)]
+struct Amount {
+    value: f64,
+    residual: f64,
+}
+
+impl Amount {
+    fn mark(payout: f64, price: f64, weight: f64, nav: f64) -> Self {
+        let growth = payout / price;
+        // Fused multiply-add recovers the rounding error of the division.
+        let remainder = (-growth).mul_add(price, payout) / price;
+        Self {
+            value: growth,
+            residual: remainder,
+        }
+        .scale(weight)
+        .scale(nav)
+    }
+
+    fn scale(self, factor: f64) -> Self {
+        let value = self.value * factor;
+        let residual = self.value.mul_add(factor, -value) + self.residual * factor;
+        Self { value, residual }
+    }
+
+    fn difference(self, other: Self) -> f64 {
+        sum([self.value, -other.value, self.residual, -other.residual])
+    }
+}
+
+fn drift(
+    market: &Market,
+    plan: &Plan,
+    prior: &Close,
+) -> Result<(Amount, BTreeMap<String, Amount>)> {
     let month = prior.month + 1;
     let mut values = BTreeMap::new();
     for (old, new) in market.frames[prior.month as usize]
@@ -263,8 +299,9 @@ fn drift(market: &Market, plan: &Plan, prior: &Close) -> Result<(Nav, BTreeMap<S
         .iter()
         .zip(&market.frames[month as usize].stocks)
     {
-        let mut value = prior.weights[&new.id].value();
-        if value > 0. {
+        let weight = prior.weights[&new.id].value();
+        let mut value = Amount::default();
+        if weight > 0. {
             let a = plan
                 .actions
                 .get(&(month, new.id.clone()))
@@ -273,9 +310,13 @@ fn drift(market: &Market, plan: &Plan, prior: &Close) -> Result<(Nav, BTreeMap<S
                     split: 1.,
                     dividend: 0.,
                 });
-            value *= (new.price * a.split + a.dividend) / old.price;
-            value *= prior.nav.value();
-            if !positive(value) {
+            value = Amount::mark(
+                new.price * a.split + a.dividend,
+                old.price,
+                weight,
+                prior.nav.value(),
+            );
+            if !positive(value.value) || !value.residual.is_finite() {
                 return Err(invalid(
                     "drift",
                     "Invalid holding after corporate actions and price movement",
@@ -284,11 +325,19 @@ fn drift(market: &Market, plan: &Plan, prior: &Close) -> Result<(Nav, BTreeMap<S
         }
         values.insert(new.id.clone(), value);
     }
-    let nav = sum(values.values().copied());
+    let terms = || values.values().flat_map(|x| [x.value, x.residual]);
+    let nav = sum(terms());
     if !positive(nav) {
         return Err(invalid("drift", "Invalid pre-trade NAV"));
     }
-    Ok((Nav::new(nav), values))
+    let residual = sum(terms().chain([-nav]));
+    Ok((
+        Amount {
+            value: nav,
+            residual,
+        },
+        values,
+    ))
 }
 
 fn charge(plan: &Plan, row: &mut Close) -> Result<()> {
@@ -332,10 +381,17 @@ pub fn run(market: &Market, plan: &Plan) -> Result<Vec<Close>> {
     for frame in &market.frames {
         let month = frame.month;
         let last = month as usize + 1 == market.frames.len();
-        let (pre_nav, marked) = match rows.last() {
-            None => (Nav::new(1.), BTreeMap::new()),
+        let (total, marked) = match rows.last() {
+            None => (
+                Amount {
+                    value: 1.,
+                    residual: 0.,
+                },
+                BTreeMap::new(),
+            ),
             Some(prior) => drift(market, plan, prior)?,
         };
+        let pre_nav = Nav::new(total.value);
         let scheduled =
             plan.reviews.contains(&month) && (!last || plan.terminal == Terminal::Scheduled);
         let signal = backtest::schedule::observation(month, scheduled, plan.lag);
@@ -350,8 +406,8 @@ pub fn run(market: &Market, plan: &Plan) -> Result<Vec<Close>> {
         } else {
             let mut held = Weights::new();
             for (id, &value) in &marked {
-                let w = value / pre_nav.value();
-                if value > 0. && !positive(w) {
+                let w = value.value / pre_nav.value();
+                if value.value > 0. && !positive(w) {
                     return Err(invalid("drift", "Holding underflow"));
                 }
                 held.insert(id.clone(), PortfolioWeight::new(w));
@@ -361,13 +417,17 @@ pub fn run(market: &Market, plan: &Plan) -> Result<Vec<Close>> {
         let mut orders = BTreeMap::new();
         if sell || (signal.is_some() && (month > 0 || plan.buy_opening)) {
             for (id, w) in &weights {
-                // Normalizing an existing holding first can round an exact order
-                // above a binding participation limit.
-                let target = w.value() * pre_nav.value();
-                if w.value() > 0. && !positive(target) {
+                let target = total.scale(w.value());
+                if w.value() > 0. && !positive(target.value) {
                     return Err(invalid("orders", "Target outside numeric range"));
                 }
-                let amount = target - marked.get(id).copied().unwrap_or(0.);
+                let holding = marked.get(id).copied().unwrap_or_default();
+                // A residual alone cannot create an order. For example, three
+                // unchanged one-third weights sum to just under one in binary.
+                if target.value == holding.value {
+                    continue;
+                }
+                let amount = target.difference(holding);
                 if amount != 0. {
                     if !amount.is_normal() {
                         return Err(invalid("orders", "Order outside numeric range"));
