@@ -18,6 +18,7 @@ pub(super) fn capabilities() -> Value {
             "capabilities", "example [cap|carbon|custom|lag|sector]", "schema [--scenario|--search]", "generate [SCENARIO] --seed S [--month M | --full]", "validate PLAN",
             "search --example", "search FILE [--validate]", "search --verify SEARCH_ID",
             "review --plan PLAN", "run PLAN", "status [--run ID]", "history [--details]", "cost-sensitivity [--run ID] [--cost-bps BPS]",
+            "attribution --run ID [--against SECOND_ID]",
             "reproduce RUN_ID [--from DIR]", "compare LEFT RIGHT [--from DIR]", "archive RUN_ID [--to DIR]",
             "review --run ID [--blind]", "inspect --run ID --seed S [--month M]",
             "logs --run ID [--seed S] [--month M] [--event E] [--severity L] [--limit N] [--offset N]",
@@ -54,6 +55,14 @@ pub(super) fn capabilities() -> Value {
         "timing": "Fully invested long only, free NAV 1 at month 0. Earn prior holdings' price returns before resetting at multiples of rebalance_months using signals from signal_lag_months earlier (default 0). The initial allocation always uses month 0. Hold until a scheduled close has enough history. Weights drift between decisions. No dividends, taxes, slippage or liquidation.",
         "cost": "Even a scheduled final reset costs pre_nav × turnover × cost_bps / 10000. One-way turnover = half the sum of absolute weight trades. 0 <= cost_bps < 10000.",
         "precision_limits":"Check earnings near break-even and near the valuation floor. While a company’s shock multiplier equals one the generator carries sales rounding residuals across months and can report growth_precision near break-even. The generator allows eight binary64 epsilons of the larger annual flow plus half an input step in partial pass-through times the gross bill. Unresolved comparisons of returns or fees can fail with analysis_precision. For saved comparisons read precision_warning before interpreting a difference. Review attribution_warning on inspected closes.",
+        "method_review": {
+            "guide":"docs/research/method-review.md",
+            "register":"docs/research/methods.json",
+            "check":["python3","verification/methods.py"],
+            "sequence":["declare the claim, counterexample, data vintage and units","link a primary source and isolate local choices","work an independent answer and break the assumption","review the calculation and challenge the claim separately","record fixes, limits and the exact code reviewed"]
+        },
+        "attribution":"Report linked stock contributions and fees in fractions of each interval's opening NAV. A second study requires matching seeds, phase calendar, primary metric and market bytes for both arms. Changes are second effect minus first effect.",
+        "research_modules":["macro_paths","stress","execution"],
         "review_sequence": [
             {"role":"model_validator","task":"Trace sales through earnings to price. Change one exposure and check an unaffected company on identical draws."},
             {"role":"numerical_analyst","task":"Construct a known break-even path. Perturb the charge on both sides and inspect eligibility as well as price."},

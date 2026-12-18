@@ -159,6 +159,7 @@ pub(super) fn supported_build(engine: &str, generator: &str, build: Option<&Buil
             generator == "annual-pe-v2" && build.is_some_and(Build::well_formed)
         }
         "0.4.1" => generator == "annual-pe-v3" && build.is_some_and(Build::well_formed),
+        "0.5.0" => generator == "annual-pe-v4" && build.is_some_and(Build::well_formed),
         ENGINE => generator == GENERATOR && build.is_some_and(Build::well_formed),
         _ => false,
     }
@@ -202,7 +203,7 @@ pub(super) fn verify_selected(
     {
         if !matches!(
             manifest.engine.as_str(),
-            "0.3.0" | "0.4.0" | "0.4.1" | ENGINE
+            "0.3.0" | "0.4.0" | "0.4.1" | "0.5.0" | ENGINE
         ) {
             return Err(mismatch(lineage::FILE));
         }
@@ -272,6 +273,8 @@ mod tests {
         assert!(!supported_build(ENGINE, "annual-pe-v2", Some(&build)));
         assert!(supported_build("0.4.1", "annual-pe-v3", Some(&build)));
         assert!(!supported_build("0.4.1", "annual-pe-v4", Some(&build)));
+        assert!(supported_build("0.5.0", "annual-pe-v4", Some(&build)));
+        assert!(!supported_build("0.5.0", "annual-pe-v3", Some(&build)));
         assert!(!supported_build(ENGINE, "annual-pe-v3", Some(&build)));
         assert!(supported_build(ENGINE, "annual-pe-v4", Some(&build)));
     }
