@@ -54,6 +54,18 @@ enum Command {
     },
     /// List worldwide WDI coverage or inspect one calibrated synthetic profile.
     Economies { code: Option<String> },
+    /// Fit quarterly activity to an observed driver and score held-out quarters.
+    Exposure {
+        /// Study JSON or - for stdin.
+        #[arg(required_unless_present_any=["example","schema"])]
+        file: Option<PathBuf>,
+        /// Print a fictional study.
+        #[arg(long, conflicts_with_all=["file","schema"])]
+        example: bool,
+        /// Print the study input schema.
+        #[arg(long, conflicts_with = "file")]
+        schema: bool,
+    },
     /// Print the versioned experiment JSON Schema.
     Schema {
         /// Return the standalone economic scenario schema.
@@ -227,6 +239,47 @@ impl Cli {
                 generation,
             } => Ok(json!(generation.plan(example)?)),
             Command::Economies { code } => modes::catalogue(code),
+            Command::Exposure { schema: true, .. } => {
+                Ok(json!(schemars::schema_for!(simtick::exposure::Study)))
+            }
+            Command::Exposure {
+                file: Some(file), ..
+            } => {
+                let bytes = io::input_bytes(&file)?;
+                // Serde also accepts positional arrays for named structs. Require
+                // labelled growth rates and preserve duplicate-key errors.
+                let study = io::parse::<simtick::exposure::Study>(&bytes).map_err(|mut e| {
+                    e.hint =
+                        "Compare with simtick exposure --schema and simtick exposure --example"
+                            .into();
+                    e
+                })?;
+                let shape: Value = io::parse(&bytes)?;
+                if !shape["observations"]
+                    .as_array()
+                    .is_some_and(|rows| rows.iter().all(Value::is_object))
+                {
+                    return Err(Error::new(
+                        "invalid_json",
+                        "observations",
+                        "Use a named study object and named observations",
+                        "See simtick exposure --example",
+                    ));
+                }
+                Ok(json!(study.evaluate()?))
+            }
+            Command::Exposure { .. } => Ok(json!({
+                "series":"Fictional ferry", "driver":"Regional output", "activity":"Passengers",
+                "train_through":"2024-Q4",
+                "observations":[
+                    {"quarter":"2024-Q1","driver_yoy_pct":10,"activity_yoy_pct":21},
+                    {"quarter":"2024-Q2","driver_yoy_pct":-10,"activity_yoy_pct":-19},
+                    {"quarter":"2024-Q3","driver_yoy_pct":0,"activity_yoy_pct":0},
+                    {"quarter":"2024-Q4","driver_yoy_pct":5,"activity_yoy_pct":10.25},
+                    {"quarter":"2025-Q1","driver_yoy_pct":10,"activity_yoy_pct":20},
+                    {"quarter":"2025-Q2","driver_yoy_pct":-10,"activity_yoy_pct":-17}
+                ]
+            })),
             Command::Schema { search: true, .. } => {
                 Ok(json!(schemars::schema_for!(search::Search)))
             }

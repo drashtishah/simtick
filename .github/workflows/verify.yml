@@ -45,6 +45,7 @@ jobs:
           cargo test --locked
           cargo test --locked --lib --bins --tests -- --list | "$PYTHON" verification/methods.py --rust-tests
           cargo build --locked
+          "$PYTHON" verification/airport_exposure.py --binary target/debug/simtick
           "$PYTHON" verification/oracle.py -v
           "$PYTHON" verification/delayed.py -v
           "$PYTHON" verification/cost_sensitivity.py

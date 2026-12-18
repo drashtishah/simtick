@@ -7,6 +7,7 @@ pub mod analysis;
 pub mod backtest;
 pub mod execution;
 pub mod experiment;
+pub mod exposure;
 pub mod generator;
 pub mod macro_paths;
 pub mod scenario;

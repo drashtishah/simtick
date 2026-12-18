@@ -60,6 +60,10 @@ pub(super) fn load<T: DeserializeOwned>(path: &Path) -> Result<T> {
 }
 
 pub(super) fn input<T: DeserializeOwned>(path: &Path) -> Result<T> {
+    parse(&input_bytes(path)?)
+}
+
+pub(super) fn input_bytes(path: &Path) -> Result<Vec<u8>> {
     let source: Box<dyn Read> = if path == Path::new("-") {
         Box::new(io::stdin())
     } else {
@@ -79,7 +83,7 @@ pub(super) fn input<T: DeserializeOwned>(path: &Path) -> Result<T> {
             "Reduce the number of companies, seeds or assumptions",
         ));
     }
-    parse(&buf)
+    Ok(buf)
 }
 
 pub(super) fn encode(value: &impl Serialize) -> Result<Vec<u8>> {

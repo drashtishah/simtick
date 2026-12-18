@@ -16,6 +16,7 @@ pub(super) fn capabilities() -> Value {
         "usage": "simtick [--project DIR] [--json] COMMAND. JSON by default. PLAN is a JSON file or - for stdin.",
         "commands": [
             "capabilities", "economies [CODE]", "example [cap|carbon|custom|lag|sector|international|regional] [--mode MODE] [--economy CODE] [--loss-pct P --phase N]", "schema [--scenario|--search]", "generate [SCENARIO] --seed S [--month M | --full] [--mode MODE] [--economy CODE] [--loss-pct P --phase N]", "validate PLAN",
+            "exposure FILE", "exposure --example", "exposure --schema",
             "search --example", "search FILE [--validate]", "search --verify SEARCH_ID",
             "review --plan PLAN", "run PLAN", "status [--run ID]", "history [--details]", "cost-sensitivity [--run ID] [--cost-bps BPS]",
             "attribution --run ID [--against SECOND_ID]",
@@ -25,6 +26,7 @@ pub(super) fn capabilities() -> Value {
             "verify --run ID [--regenerate]", "replay --run ID", "answer --run ID FILE"
         ],
         "generate": "Pass only the scenario object, or omit it for the built-in charged market (cap control and carbon variant). --full returns the exact market.json bytes. Redirect large outputs to a file.",
+        "exposure": "Offline quarterly log elasticity study. Compare same-period growth with three controls. No scenario is changed. See docs/research/exposure.md.",
         "generation_modes": {
             "fictional": "Default. User-defined scenario, no country mapping.",
             "calibrated": "Use --economy CODE to set common sales trend and market log shock scale from 2015–24 real GDP growth. Sector and company shocks remain fictional.",

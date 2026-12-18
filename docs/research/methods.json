@@ -462,7 +462,7 @@
     "verdict": "Keep original evidence untouched",
     "limit": "No claim of cross-platform identity",
     "review": "docs/reviews/2026-12-18-methods.md",
-    "digest": "2511738fa949bdecf34bf9a3c4bf17d520f00628e79f3390e451ed216d76702d"
+    "digest": "28a8f1eacfcbeda92a11559acbbb99ff6520871ea65fc29e216d7c497b0bd8e5"
   },
   {
     "id": "gdp_calibration",
@@ -492,7 +492,7 @@
     "verdict": "Keep a pinned, optional calibration for one market per scenario",
     "limit": "Aggregate GDP is a proxy. No estimate of the joint distribution of economies or individual stock returns",
     "review": "docs/reviews/2026-12-18-worldwide.md",
-    "digest": "fde20e5aabe2f55e95fe0db500a4236c58940e06340bc2d3cc74941ac14e58bc"
+    "digest": "4528a447e9affc9f2eff0f41a1896a7384b0af25812cdc131a2a159ecb0d1b01"
   },
   {
     "id": "sales_stress",
@@ -519,7 +519,7 @@
     "verdict": "Keep the explicit relative loss and verify the compounded multiplier",
     "limit": "A chosen scenario has no estimated frequency. Prices can respond differently",
     "review": "docs/reviews/2026-12-18-worldwide.md",
-    "digest": "0670d6e57f2bebcf71c5fc00af5747428de528fc11e68659ef5a9a200c34a9cd"
+    "digest": "78320c05b46581e3c1bc4b7ef9a0133a49f73a97f7c3ae3aec0b2a52856a613e"
   },
   {
     "id": "euro_sales",
@@ -743,7 +743,7 @@
     "verdict": "Accept declared base currencies and reconcile NAV at each close for proportional strategies",
     "limit": "Absolute custom thresholds require unit changes. No currency hedges, taxes or fixed remittance fees",
     "review": "docs/reviews/2026-12-18-validation.md",
-    "digest": "a16c8bd5ee09d6deed5889abdd19ba916cd2253e0884e6e31f40ac84ff812a52"
+    "digest": "463a27400eadf4cdd9d5ee23f4e49490c9128270b3752eda69b850a29c0cc5e0"
   },
   {
     "id": "partial_fills",
@@ -826,5 +826,50 @@
     "limit": "Bundled effects at two groups, four unchecked later fields and one year",
     "review": "docs/reviews/2026-12-18-exposure.md",
     "digest": "245d3741af5a4e1983824e1f9e000bb704f524bdaa37ae54c3bc140d8fefc2b6"
+  },
+  {
+    "id": "exposure_fit",
+    "question": "Can a single signed log response be estimated and checked without refitting?",
+    "note": "docs/research/exposure.md",
+    "source": "NIST least squares criterion, §4.4.3.1",
+    "units": "Quarterly year-on-year percentages, dimensionless log slope and errors in points",
+    "assumption": "Through zero on training log changes and inverse transform at each observed test driver",
+    "control": "Compare unit, rolling prior and arithmetic training mean. Inspect training deletions",
+    "expected": "Slope 2 maps +10% to +21% and -10% to -19%. Ferry example fitted error averages 1.5 points",
+    "adverse": "Reject ambiguous inputs, degenerate deletions and unrepresentable growth. Change held-out outcomes",
+    "check": "tests/exposure.rs#log_elasticity_matches_compounded_growth",
+    "files": [
+      "src/cli/guidance.rs",
+      "src/cli/io.rs",
+      "src/cli/mod.rs",
+      "src/exposure.rs",
+      "src/generator/international.rs",
+      "src/numeric.rs",
+      "tests/exposure.rs"
+    ],
+    "verdict": "Retain as a read-only conditional diagnostic",
+    "limit": "No vintage verification or causal identification. Overlapping windows and secular growth limit transfer.",
+    "review": "docs/reviews/2026-12-18-exposure.md",
+    "digest": "54defe3252625afa2bdc894897ebc738ede3603813eb9ca2ff57a3b952872b32"
+  },
+  {
+    "id": "airport_exposure",
+    "question": "Can Mexican GDP track passenger growth at two airport groups?",
+    "note": "docs/research/airport-exposure.md",
+    "source": "INEGI May 2026, p. 4",
+    "units": "Terminal passengers, unadjusted real GDP and passenger annual growth in percent, errors in points",
+    "assumption": "Separate 2023–24 log fits on first regular GDP, with 2025 held out and a revised GDP sensitivity",
+    "control": "Gain at least 0.50 point overall and beat unit, previous and training mean at both firms",
+    "expected": "2025 Q2 OMA rises from 6469818 to 7201450, about 11.308%, against a first regular GDP change of zero",
+    "adverse": "Test a firm tie despite pooled improvement, change the first test outcome, compare printed rates and revised GDP",
+    "check": "verification/airport_exposure.py#check",
+    "files": [
+      "verification/airport_exposure.csv",
+      "verification/airport_exposure.py"
+    ],
+    "verdict": "Fails at both GDP vintages. Retain observed prior growth as a benchmark",
+    "limit": "Two operators, shared GDP, a national accounts base change and overlapping windows. Traffic differs from sales.",
+    "review": "docs/reviews/2026-12-18-exposure.md",
+    "digest": "b672f12aea0b42aea7d2c7ff85190c1f166e512b4ced46fe5bdd30ae853cf78f"
   }
 ]

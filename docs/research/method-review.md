@@ -54,3 +54,4 @@ Keep one ID in backticks for each method. Explain additions or retirements in th
 | Dated comparisons | `dated_sales`, `dependence`, `persistence` |
 | Regional and liquidity extensions | `regional_factor`, `account_currency`, `partial_fills` |
 | Company activity | `auto_demand`, `asia_activity`, `price_bridge` |
+| Conditional exposure | `exposure_fit`, `airport_exposure` |
