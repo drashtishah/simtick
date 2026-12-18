@@ -44,7 +44,11 @@ pub(super) fn details(project: &Path) -> Result<Value> {
                 .unwrap_or_else(|error| Integrity::Error { error }),
         })
         .collect();
-    Ok(json!({"attempts":attempts,"searches":searches}))
+    Ok(json!(query::Index {
+        attempts,
+        searches,
+        pending: index.pending,
+    }))
 }
 
 #[derive(Serialize)]

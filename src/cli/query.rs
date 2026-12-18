@@ -1,4 +1,4 @@
-use super::ids::{RunId, SearchId};
+use super::ids::{self, RunId, SearchId};
 use super::{
     io::{disk, load, parse},
     review,
@@ -13,9 +13,18 @@ use std::{
     path::{Path, PathBuf},
 };
 
+// A link to a staging directory or its marker does not publish a run.
+fn has_marker(path: &Path, marker: &str) -> bool {
+    path.symlink_metadata().is_ok_and(|m| m.is_dir())
+        && path
+            .join(marker)
+            .symlink_metadata()
+            .is_ok_and(|m| m.is_file())
+}
+
 pub(super) fn locate(project: &Path, id: &RunId) -> Result<PathBuf> {
     let path = project.join("runs").join(id);
-    if !path.join("manifest.json").is_file() {
+    if !has_marker(&path, "manifest.json") {
         return Err(Error::new(
             "unknown_run",
             "run",
@@ -27,9 +36,17 @@ pub(super) fn locate(project: &Path, id: &RunId) -> Result<PathBuf> {
 }
 
 #[derive(Serialize)]
-pub(super) struct Index {
-    pub attempts: Vec<Attempt>,
-    pub searches: Vec<Search>,
+pub(super) struct Index<A = Attempt, S = Search> {
+    pub attempts: Vec<A>,
+    pub searches: Vec<S>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pending: Vec<Pending>,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "integrity", rename = "unverified")]
+pub(super) struct Pending {
+    path: String,
 }
 
 #[derive(Serialize)]
@@ -60,6 +77,7 @@ pub(super) fn history(project: &Path) -> Result<Value> {
 
 pub(super) fn index(project: &Path) -> Result<Index> {
     let mut entries = vec![];
+    let mut pending = vec![];
     for (folder, status, marker) in [
         ("runs", AttemptStatus::Completed, "manifest.json"),
         ("failures", AttemptStatus::Failed, "failure.json"),
@@ -69,10 +87,19 @@ pub(super) fn index(project: &Path) -> Result<Index> {
             continue;
         }
         for f in fs::read_dir(&path).map_err(|e| disk(&path, e))? {
-            let name = f.map_err(|e| disk(&path, e))?.file_name();
-            let id = name.to_string_lossy();
-            if let Ok(id) = RunId::try_from(id.into_owned())
-                && path.join(&id).join(marker).is_file()
+            let item = f.map_err(|e| disk(&path, e))?;
+            let name = item.file_name();
+            let Some(name) = name.to_str() else { continue };
+            // Both outcomes stage under runs/. Never inspect files still being written.
+            if folder == "runs"
+                && name.strip_prefix(".pending-").is_some_and(ids::valid)
+                && item.file_type().is_ok_and(|kind| kind.is_dir())
+            {
+                pending.push(Pending {
+                    path: format!("{folder}/{name}"),
+                });
+            } else if let Ok(id) = RunId::try_from(name.to_owned())
+                && has_marker(&item.path(), marker)
             {
                 entries.push(Attempt {
                     path: format!("{folder}/{id}"),
@@ -83,6 +110,7 @@ pub(super) fn index(project: &Path) -> Result<Index> {
         }
     }
     entries.sort_by(|a, b| b.run_id.cmp(&a.run_id));
+    pending.sort_by(|a, b| b.path.cmp(&a.path));
     let root = project.join("searches");
     let mut searches = Vec::new();
     if root.try_exists().map_err(|e| disk(&root, e))? {
@@ -119,6 +147,7 @@ pub(super) fn index(project: &Path) -> Result<Index> {
     Ok(Index {
         attempts: entries,
         searches,
+        pending,
     })
 }
 
@@ -176,7 +205,10 @@ enum Status {
         next: &'static str,
     },
     NoStandaloneRuns {
-        latest_search: Search,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        latest_search: Option<Search>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        pending: Vec<Pending>,
         next: &'static str,
     },
     Failed {
@@ -225,20 +257,23 @@ fn read_status(project: &Path, run: Option<RunId>) -> Result<Status> {
         match list.attempts.into_iter().next() {
             Some(row) => row.run_id,
             None => {
-                return Ok(match list.searches.into_iter().next() {
-                    Some(latest_search) => Status::NoStandaloneRuns {
+                let latest_search = list.searches.into_iter().next();
+                return Ok(if latest_search.is_some() || !list.pending.is_empty() {
+                    Status::NoStandaloneRuns {
                         latest_search,
+                        pending: list.pending,
                         next: "simtick history",
-                    },
-                    None => Status::Empty {
+                    }
+                } else {
+                    Status::Empty {
                         next: "simtick example",
-                    },
+                    }
                 });
             }
         }
     };
     let failed = project.join("failures").join(&id);
-    if failed.join("failure.json").is_file() {
+    if has_marker(&failed, "failure.json") {
         return Ok(Status::Failed {
             failure: Box::new(failure(&failed, &id)?),
             run_id: id,

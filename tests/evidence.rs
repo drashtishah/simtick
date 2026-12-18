@@ -30,9 +30,103 @@ fn partial_copies_and_interrupted_writes_do_not_shadow_the_latest_attempt() {
         fs::create_dir(&pending).unwrap();
         fs::write(pending.join(marker), "{}").unwrap();
     }
-    let history = cli(p, &["history"], true);
-    assert_eq!(history["attempts"].as_array().unwrap().len(), 1);
-    assert_eq!(cli(p, &["status"], true)["run_id"], id);
+    for args in [&["history"][..], &["history", "--details"]] {
+        let history = cli(p, args, true);
+        assert_eq!(history["attempts"].as_array().unwrap().len(), 1);
+        assert_eq!(history["attempts"][0]["run_id"], id);
+        assert_eq!(
+            history["pending"],
+            json!([{"path":format!("runs/.pending-{later}"),"integrity":"unverified"}])
+        );
+    }
+    let status = cli(p, &["status"], true);
+    assert_eq!(status["run_id"], id);
+    assert!(status.get("pending").is_none());
+}
+
+#[test]
+fn pending_folders_are_visible_without_reading_or_promoting_their_contents() {
+    let tmp = tempfile::tempdir().unwrap();
+    let p = tmp.path();
+    let older = "00000000000000000001-1";
+    let newer = "00000000000000000002-1";
+    let first = format!("runs/.pending-{older}");
+    let second = format!("runs/.pending-{newer}");
+    fs::create_dir_all(p.join(&first)).unwrap();
+    fs::create_dir(p.join(&second)).unwrap();
+    for marker in ["manifest.json", "failure.json"] {
+        fs::write(p.join(&second).join(marker), "{").unwrap();
+    }
+    let pending = json!([
+        {"path":second,"integrity":"unverified"},
+        {"path":first,"integrity":"unverified"}
+    ]);
+    for args in [&["history"][..], &["history", "--details"]] {
+        assert_eq!(
+            cli(p, args, true),
+            json!({"attempts":[],"searches":[],"pending":pending})
+        );
+    }
+    assert_eq!(
+        cli(p, &["status"], true),
+        json!({"status":"no_standalone_runs","pending":pending,"next":"simtick history"})
+    );
+    assert_eq!(
+        cli(p, &["status", "--run", newer], false)["error"]["code"],
+        "unknown_run"
+    );
+    fs::create_dir_all(p.join("searches").join(older)).unwrap();
+    let status = cli(p, &["status"], true);
+    assert_eq!(status["latest_search"]["search_id"], older);
+    assert_eq!(status["pending"], pending);
+}
+
+#[test]
+fn unrelated_names_files_and_links_do_not_create_pending_work() {
+    let tmp = tempfile::tempdir().unwrap();
+    let p = tmp.path();
+    let runs = p.join("runs");
+    fs::create_dir_all(runs.join(".pending-1-2")).unwrap();
+    fs::create_dir(runs.join(".pending-00000000000000000001-1.old")).unwrap();
+    fs::write(runs.join(".pending-00000000000000000002-1"), "{}").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(p, runs.join(".pending-00000000000000000003-1")).unwrap();
+    for args in [&["history"][..], &["history", "--details"]] {
+        assert_eq!(cli(p, args, true), json!({"attempts":[],"searches":[]}));
+    }
+    assert_eq!(
+        cli(p, &["status"], true),
+        json!({"status":"empty","next":"simtick example"})
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn links_to_pending_directories_or_markers_cannot_publish_an_attempt() {
+    use std::os::unix::fs::symlink;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let p = tmp.path();
+    let id = start(p);
+    let run = p.join("runs").join(&id);
+    let pending = p.join(format!("runs/.pending-{id}"));
+    fs::rename(&run, &pending).unwrap();
+    symlink(&pending, &run).unwrap();
+    let failure = p.join("failures").join(&id);
+    fs::create_dir_all(&failure).unwrap();
+    fs::write(pending.join("failure.json"), "{").unwrap();
+    symlink(pending.join("failure.json"), failure.join("failure.json")).unwrap();
+
+    let history = cli(p, &["history", "--details"], true);
+    assert_eq!(history["attempts"], json!([]));
+    assert_eq!(history["pending"].as_array().unwrap().len(), 1);
+    assert_eq!(cli(p, &["status"], true)["status"], "no_standalone_runs");
+    for command in ["status", "verify"] {
+        assert_eq!(
+            cli(p, &[command, "--run", &id], false)["error"]["code"],
+            "unknown_run"
+        );
+    }
 }
 
 #[test]
@@ -116,4 +210,18 @@ fn inspect_warns_when_a_large_fee_exposes_lost_precision() {
     assert_eq!(stock + variant["cost_return"].as_f64().unwrap(), 2.);
     assert_eq!(variant["net_return"], 1.);
     assert!(variant["attribution_warning"].is_string());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_project_using_a_linked_storage_root_can_read_its_published_run() {
+    let tmp = tempfile::tempdir().unwrap();
+    let p = tmp.path();
+    let storage = p.join("storage");
+    fs::create_dir(&storage).unwrap();
+    std::os::unix::fs::symlink(&storage, p.join("runs")).unwrap();
+    let id = start(p);
+    assert_eq!(cli(p, &["status"], true)["run_id"], id);
+    assert_eq!(cli(p, &["history"], true)["attempts"][0]["run_id"], id);
+    assert_eq!(cli(p, &["verify", "--run", &id], true)["verified"], true);
 }

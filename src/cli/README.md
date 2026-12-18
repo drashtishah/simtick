@@ -37,7 +37,7 @@ The schema describes the canonical JSON representation. Always run `validate` fo
 
 Start with `simtick history` for a quick list. Use `simtick history --details` to check every indexed run and see the question, engine build, number of histories, changed rule or scenario, and result. One seed gives one paired history, even when it produces two market files. A run has a `status` such as `completed` and a separate `integrity` field. If one row says `error`, inspect its error before relying on that row. Other rows remain available.
 
-Detailed history checks file hashes and summary identity for standalone runs. For a completed search it also regenerates markets, replays the candidates and checks the selection. This can take time. Discovery and the chosen rule's holdout appear separately. Failed attempts and incomplete searches are unverified. The index uses a manifest or failure record as the marker for a run. A folder missing that marker will not appear. Findings live separately and can be checked with `review`.
+Detailed history checks file hashes and summary identity for standalone runs. For a completed search it also regenerates markets, replays the candidates and checks the selection. This can take time. Discovery and the chosen rule's holdout appear separately. Failed attempts and incomplete searches are unverified. The index uses a manifest or failure record as the marker for a run. A folder missing that marker stays outside `attempts`. Findings live separately and can be checked with `review`.
 
 ### Repeat a plan in this build
 
@@ -126,7 +126,7 @@ Each completed run has a folder under `runs/ID`. Copy that entire folder into an
 
 The manifest checks for accidental edits. It is unsigned and cannot authenticate a replacement of both the evidence and its hashes. Replaying the arithmetic cannot establish the realism of the model. Read the [research limits](../../docs/research/README.md).
 
-A rejected static plan writes nothing. If the simulation fails after validation, its folder goes under `failures/ID` with a failure record. `history` lists markers. `status` checks that the failure names this run and contains a structured error. Failed attempts have no completed manifest, so these checks cannot detect every edit. An interrupted process can leave a hidden pending folder that is excluded from history. A retry creates a new attempt.
+A rejected static plan writes nothing. If the simulation fails after validation, its folder goes under `failures/ID` with a failure record. `history` lists markers. `status` checks that the failure names this run and contains a structured error. Failed attempts have no completed manifest, so these checks cannot detect every edit. An interrupted process can leave a staging directory in the separate pending list. A retry creates a new attempt.
 
 The plan input limit is 8 MiB. Up to 10,000 distinct seeds are handled one at a time, each with at most one million company observations including opening. Each pair lives in memory, and detailed output grows with every path. Try a few seeds and inspect storage before starting a large batch.
 
@@ -135,3 +135,7 @@ The plan input limit is 8 MiB. Up to 10,000 distinct seeds are handled one at a 
 Read `review_sequence` from `simtick capabilities` in order. These are tasks for independent reviewers. The CLI lists them and does not contact a model. For a run, give each reviewer the question, project, run ID and `review --run ID --blind`. For code, pin the revision, files and tests. Use the same baseline before showing anyone the other findings.
 
 Ask for a number with units, a file or equation, a way to check it and a result that would disprove the claim. Verify disagreements independently. After a change, record the new revision and repeat the affected checks. For `answer`, use the saved question ID and put the role in `reviewer`. The sequence leaves the stored question set and its version unchanged.
+
+### Where to look after an interrupted run
+
+Both history modes return an optional `pending` list. A path such as `runs/.pending-09999999999999999999-1` has `integrity` set to `unverified`. A writer may still be active. Check for it before attempting recovery. The CLI never promotes this directory by reading its contents. `status` continues to show the latest published attempt. If there are none, pending paths appear under `no_standalone_runs` along with any latest search. The storage roots `runs` and `failures` can be links. Use real directories for individual attempts and regular files for their markers. Links at those two levels are excluded from the index.
