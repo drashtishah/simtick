@@ -429,3 +429,25 @@ fn duplicate_sector_growth_is_ambiguous() {
     let input = r#"{"name":"dip","months":1,"monthly_growth":0,"carbon_price":0,"sector_growth":{"a":0,"a":0.1}}"#;
     assert!(serde_json::from_str::<simtick::scenario::Phase>(input).is_err());
 }
+
+#[test]
+fn switching_noise_preserves_the_month_and_source_of_every_draw() {
+    let mut input = serde_json::json!(example());
+    let ordinary = generate(&example(), 7).unwrap();
+    input["phases"][0]["noise"] = serde_json::json!({"market":0,"sector":0,"company":0});
+    input["phases"][1]["noise"] = serde_json::json!({"market":0.03,"sector":0.04,"company":0});
+    let changed = generate(&serde_json::from_value(input).unwrap(), 7).unwrap();
+    for (a, b) in ordinary.frames.iter().zip(&changed.frames) {
+        let (m, s, c) = match a.month {
+            0..=6 => (0., 0., 0.),
+            7..=8 => (2., 4., 0.),
+            _ => (1., 1., 1.),
+        };
+        assert_eq!(b.market_shock, a.market_shock * m);
+        assert_eq!(b.stocks[0].sector_shock, b.stocks[1].sector_shock);
+        for (x, y) in a.stocks.iter().zip(&b.stocks) {
+            assert_eq!(y.sector_shock, x.sector_shock * s);
+            assert_eq!(y.company_shock, x.company_shock * c);
+        }
+    }
+}

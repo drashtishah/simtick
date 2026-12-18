@@ -34,6 +34,22 @@ pub struct Noise {
 }
 
 impl Noise {
+    fn validate(&self, path: &str) -> Result<()> {
+        for (key, value) in [
+            ("market", self.market),
+            ("sector", self.sector),
+            ("company", self.company),
+        ] {
+            validate_number(
+                format!("{path}.{key}"),
+                value,
+                value >= 0.0,
+                "Use a nonnegative standard deviation",
+            )?;
+        }
+        Ok(())
+    }
+
     /// Check the configured shock scales, even if tiny shocks round away in prices.
     pub fn is_zero(&self) -> bool {
         let Self {
@@ -60,6 +76,9 @@ pub struct Phase {
     )]
     #[schemars(with = "BTreeMap<String, f64>")]
     pub sector_growth: BTreeMap<String, f64>,
+    /// Override all three monthly log shock scales for this phase only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub noise: Option<Noise>,
 }
 
 impl Phase {
@@ -110,6 +129,14 @@ fn validate_number(field: String, value: f64, valid: bool, hint: &str) -> Result
 }
 
 impl Scenario {
+    pub fn noise_for<'a>(&'a self, phase: &'a Phase) -> &'a Noise {
+        phase.noise.as_ref().unwrap_or(&self.noise)
+    }
+
+    pub fn all_noise_zero(&self) -> bool {
+        self.phases.iter().all(|p| self.noise_for(p).is_zero())
+    }
+
     pub fn months(&self) -> u32 {
         self.phases
             .iter()
@@ -171,18 +198,7 @@ impl Scenario {
                 "Use nonnegative annual emissions",
             )?;
         }
-        for (key, value) in [
-            ("market", self.noise.market),
-            ("sector", self.noise.sector),
-            ("company", self.noise.company),
-        ] {
-            validate_number(
-                format!("noise.{key}"),
-                value,
-                value >= 0.0,
-                "Use a nonnegative standard deviation",
-            )?;
-        }
+        self.noise.validate("noise")?;
         for (i, phase) in self.phases.iter().enumerate() {
             let path = |field: &str| format!("phases[{i}].{field}");
             if phase.name.len() > 96 || phase.name.trim().is_empty() {
@@ -190,6 +206,9 @@ impl Scenario {
                     path("name"),
                     "Name the phase (up to 96 UTF-8 bytes)",
                 ));
+            }
+            if let Some(noise) = &phase.noise {
+                noise.validate(&path("noise"))?;
             }
             if phase.months == 0 {
                 return Err(invalid(path("months"), "Use at least one month"));

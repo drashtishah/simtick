@@ -645,3 +645,32 @@ fn sector_comparison_resolves_inherited_and_explicit_rates_in_order() {
         assert_eq!(close[side]["stocks"][2]["revenue"], 4_180_000.);
     }
 }
+
+#[test]
+fn effective_phase_noise_controls_the_search_and_uncertainty_warning() {
+    let p = Project::new();
+    let mut design = p.call(&["search", "--example"]);
+    let zero = json!({"market":0,"sector":0,"company":0});
+    for phase in design["plan"]["scenario"]["phases"].as_array_mut().unwrap() {
+        phase["noise"] = zero.clone();
+    }
+    let summary = p.invoke(&["run", "-"], design["plan"].clone(), true);
+    assert_eq!(summary["all_noise_zero"], true);
+    assert_eq!(
+        p.invoke(&["search", "-", "--validate"], design.clone(), false)["error"]["code"],
+        "invalid_search"
+    );
+    design["plan"]["scenario"]["noise"] = zero;
+    design["plan"]["scenario"]["phases"][1]["noise"]["sector"] = json!(0.04);
+    let summary = p.invoke(&["run", "-"], design["plan"].clone(), true);
+    assert_eq!(summary["all_noise_zero"], false);
+    assert_eq!(
+        p.invoke(&["search", "-", "--validate"], design.clone(), true)["valid"],
+        true
+    );
+    design["plan"]["scenario"]["phases"][1]["noise"]["sector"] = json!(-0.01);
+    assert_eq!(
+        p.invoke(&["run", "-"], design["plan"].clone(), false)["error"]["field"],
+        "scenario.phases[1].noise.sector"
+    );
+}

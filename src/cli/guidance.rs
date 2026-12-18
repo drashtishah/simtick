@@ -28,6 +28,7 @@ pub(super) fn capabilities() -> Value {
             "rule": "Copy control into comparison.variant and change exactly one top-level strategy field named by comparison.field. Both use one market per seed.",
             "scenario": "Hold strategy and shocks fixed. Replace carbon_price or monthly_growth with comparison.values in phase order, one per phase.",
             "sector_growth": "Within a phase, sector_growth maps exact sector names to replacement monthly sales growth. To change one sector alone set comparison.kind to sector_growth with sector and one value per phase in values.",
+            "phase_noise": "Set a complete noise object on a phase to replace the three scenario scales for that phase. Draws advance even at zero scale.",
             "limits": "1 to 10000 distinct u64 seeds. Use integers through 9007199254740991 with binary64 JSON clients. Validate the resolved plan before running. At most 1000000 companies × frames per history including month 0. Validate before running. Start small to check storage."
         },
         "primary": {
@@ -171,6 +172,9 @@ pub(super) fn checklist(plan: &Plan, run_id: Option<&RunId>) -> Value {
         .any(|p| !p.sector_growth.is_empty())
     {
         checks.push("Compare sector trends to the common rate. Overrides replace it for that phase. Trace the new level into the next month.");
+    }
+    if plan.scenario.phases.iter().any(|p| p.noise.is_some()) {
+        checks.push("Check each phase’s log variance and shared shock exposure. Higher log variance also changes mean sales at fixed growth.");
     }
     let checks = checks.join(" ");
     let questions = match run_id {

@@ -33,3 +33,16 @@ Kiln contributes +48 bp to the relative result in the materials case and Forge c
 For a different question, replace the whole `comparison` in the materials example with `{"kind":"sector_growth","sector":"materials","values":[0]}`. That holds the strategy fixed and removes the decline. Give one rate above −1 per phase in order. Exact company sector names are required. Without an override in the next phase, common growth resumes from the changed level. With noise enabled, both paths still use identical shocks. There are no supplier spillovers.
 
 Run `cargo test --locked --test cli industry_selloffs` and, after a debug build, `python3 verification/oracle.py -v` for an independent multi-phase calculation.
+
+## Change shared risk during a selloff
+
+A phase may supply a complete `noise` object. Omission or null uses the scenario settings, even after a phase with an override. The monthly draws advance even when all three scales are zero. Try this in the selloff of `simtick example cap`, leaving the other two phases alone.
+
+```json
+{"name":"selloff","months":2,"monthly_growth":-0.08,"carbon_price":50,
+ "noise":{"market":0.03,"sector":0.04,"company":0}}
+```
+
+Monthly log sales shock variance is 0.03² + 0.04² = 0.0025. With no company noise, the two firms in a sector share every shock. The cross-sector correlation of log sales shocks is 0.03² / 0.0025 = 0.36. Compare with `{"market":0,"sector":0,"company":0.05}` at equal variance and zero shared shocks. A fixed multiple cancels from a stock’s return. Charges and the floor can change return correlations. Check `cargo test --locked --test market switching_noise`.
+
+These are prescribed changes in exposure. They do not estimate volatility from returns. Raising total log variance at fixed growth also raises expected sales through the exponential. Use separate rule experiments with matched seeds for different noise schedules. A scenario comparison keeps the scaled shocks fixed. A completely quiet schedule gives one distinct history regardless of seed count.

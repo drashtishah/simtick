@@ -4,7 +4,7 @@ use rand_chacha::ChaCha8Rng;
 use simtick::{
     analysis::{Metric, compare, summarize},
     backtest::{Strategy, run},
-    generator::{Market, generate},
+    generator::generate,
     scenario::{Company, Noise, Phase, Scenario},
     units::{BasisPoints, PortfolioWeight},
 };
@@ -60,17 +60,17 @@ fn quarter() -> Scenario {
             carbon_price: 0.0,
             monthly_growth: 0.0,
             sector_growth: Default::default(),
+            noise: None,
         }],
     }
 }
 
-// Simtick has fixed shock scales per scenario. Join four generated quarters
-// before running either strategy. Carry sales forward and discard repeated opens.
-fn history(case: Volatility, index: u64) -> Market {
+// Use one continuous stream and one opening valuation for the whole year.
+fn year(case: Volatility, index: u64) -> Scenario {
     let mut states = ChaCha8Rng::seed_from_u64(3_500_000 + index);
-    let mut block = quarter();
-    let mut year = Market::default();
-    for q in 0..4 {
+    let mut scenario = quarter();
+    let template = scenario.phases.pop().unwrap();
+    for q in 1..=4 {
         let sigma = match case {
             Volatility::Steady => monthly_variance().ln_1p().sqrt(),
             Volatility::Clustered => {
@@ -81,19 +81,17 @@ fn history(case: Volatility, index: u64) -> Market {
                 }
             }
         };
-        block.noise.company = sigma;
-        block.phases[0].monthly_growth = (-0.5 * sigma * sigma).exp_m1();
-        let market = generate(&block, 3_000_000 + 4 * index + q).unwrap();
-        for (c, stock) in block.companies.iter_mut().zip(&market.frames[3].stocks) {
-            c.revenue = stock.revenue;
-        }
-        for mut frame in market.frames.into_iter().skip(usize::from(q > 0)) {
-            frame.month = year.frames.len() as u32;
-            assert!(frame.stocks.iter().all(|s| !s.floor_applied));
-            year.frames.push(frame);
-        }
+        scenario.phases.push(Phase {
+            name: format!("Q{q}"),
+            monthly_growth: (-0.5 * sigma * sigma).exp_m1(),
+            noise: Some(Noise {
+                company: sigma,
+                ..scenario.noise.clone()
+            }),
+            ..template.clone()
+        });
     }
-    year
+    scenario
 }
 
 struct Trial {
@@ -104,7 +102,16 @@ struct Trial {
 }
 
 fn trial(case: Volatility, index: u64) -> Trial {
-    let market = history(case, index);
+    let calendar = year(case, index);
+    let seed = 3_000_000 + index;
+    let market = generate(&calendar, seed).unwrap();
+    assert!(
+        market
+            .frames
+            .iter()
+            .flat_map(|f| &f.stocks)
+            .all(|s| !s.floor_applied)
+    );
     let control = Strategy {
         rebalance_months: 13,
         cost_bps: BasisPoints::new(0.0),
@@ -114,11 +121,9 @@ fn trial(case: Volatility, index: u64) -> Trial {
         cap: Some(PortfolioWeight::new(0.5)),
         ..control.clone()
     };
-    let mut calendar = quarter();
-    calendar.phases[0].months = 12;
     let a = run(&market, &control).unwrap();
     let b = run(&market, &variant).unwrap();
-    let pair = compare(index + 3_500_000, &calendar, Metric::NetReturn, &a, &b)
+    let pair = compare(seed, &calendar, Metric::NetReturn, &a, &b)
         .unwrap()
         .overall;
 

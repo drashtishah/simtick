@@ -65,7 +65,7 @@ impl Search {
                 "Search requires a rule comparison",
             ));
         };
-        if self.plan.scenario.noise.is_zero() {
+        if self.plan.scenario.all_noise_zero() {
             return Err(invalid(
                 "plan.scenario.noise",
                 "All seeds would repeat the same market",
