@@ -22,6 +22,7 @@ INFRA = {
 
 def required(root):
     paths = (list((root / "src").rglob("*.rs"))
+             + list((root / "examples").rglob("*.rs"))
              + list((root / "verification").rglob("*.py"))
              + list((root / "verification").rglob("*.csv"))
              + list((root / "scenarios").rglob("*.json")))

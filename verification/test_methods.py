@@ -1,6 +1,7 @@
 """Adverse cases for the review register, all in memory."""
 import json
 import unittest
+from tempfile import TemporaryDirectory
 from pathlib import Path
 from unittest.mock import patch
 
@@ -60,6 +61,14 @@ class Register(unittest.TestCase):
         for lines in ([], ["guard: benchmark"], [item, "guard: test"]):
             with self.subTest(lines=lines), self.assertRaisesRegex(ValueError, "guard"):
                 methods.check_compiled([card], lines)
+
+    def test_examples_are_part_of_method_coverage(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            folder = root / "examples"
+            folder.mkdir()
+            (folder / "new_study.rs").touch()
+            self.assertEqual(methods.required(root), {"examples/new_study.rs"})
 
     def test_new_code_and_stale_code(self):
         with patch.object(methods, "required", return_value={"src/new_rule.rs"}):

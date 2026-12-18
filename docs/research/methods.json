@@ -621,5 +621,72 @@
     "limit": "Unhedged USD only. Invented FX process and no cross-border frictions or local calendars",
     "review": "docs/reviews/2026-12-18-international.md",
     "digest": "9268033177c5cee884b477226cb6e54a562525e78ea47623644bfd7b26b4a8ee"
+  },
+  {
+    "id": "dated_sales",
+    "question": "Can lagged GDP beat repeating prior real growth in US wireless sales?",
+    "note": "docs/research/dated-sales.md",
+    "source": "BEA Q1 advance, Appendix Table B, row 1",
+    "units": "Quarterly year-over-year real growth in percent, errors in percentage points",
+    "assumption": "Deflate service revenues by the quarterly mean household wireless price index",
+    "control": "Repeat the most recent published real growth of each service line at quarter end",
+    "expected": "Sales rising from 100 to 121 with prices from 100 to 110 imply 10% real growth",
+    "adverse": "Reject a late release. Vary the unrevised price index within published rounding bounds",
+    "check": "verification/dated_sales.py#check",
+    "files": [
+      "verification/dated_sales.csv",
+      "verification/dated_sales.py"
+    ],
+    "verdict": "Prefer the prior sales control in these four comparisons. Neither GDP vintage passes",
+    "limit": "The household price proxy comes from a later extract. Only two issuers and two quarters",
+    "review": "docs/reviews/2026-12-18-validation.md",
+    "digest": "c69ed63517b015f36ab53ba36e61b465d532757225ef40750e719d5c7de06c9f"
+  },
+  {
+    "id": "dependence",
+    "question": "Are the international example correlations consistent across historical windows?",
+    "note": "docs/research/dependence.md",
+    "source": "ECB eurofxref-hist.csv, row 1",
+    "units": "Pearson correlations of annual log GDP growth or monthly log USD quote changes",
+    "assumption": "Use the last common monthly FX reference date and separate annual GDP observations",
+    "control": "Compare fixed global loading products with same-group alternatives over two halves",
+    "expected": "At 1.2 USD, 150 JPY and 0.8 GBP per EUR, one yen costs 0.008 USD and one pound 1.50 USD",
+    "adverse": "Inverting one quote changes the sign. Exclude 2020–21 separately and reject gaps",
+    "check": "verification/dependence.py#check_dependence",
+    "files": [
+      "scenarios/wdi-growth.json",
+      "verification/dependence.csv",
+      "verification/dependence.py"
+    ],
+    "verdict": "Test regional settings as alternatives. EUR–GBP passed both halves and Germany–France failed one",
+    "limit": "Small GDP sample, revised data and common USD exposure. No pricing or causal inference",
+    "review": "docs/reviews/2026-12-18-validation.md",
+    "digest": "a1162ba85cffb21ac7e4785900f6a52202af1d84cbdc6a26b19c6a166ddbc930"
+  },
+  {
+    "id": "persistence",
+    "question": "Does quarterly persistence materially reduce the frozen cap advantage at matched cumulative variance?",
+    "note": "docs/research/persistence.md",
+    "source": "Morris, White and Crowther (2019), §5.3",
+    "units": "Annual net return differences and paired Monte Carlo standard errors in basis points",
+    "assumption": "Reuse the first quarterly firm innovation with decreasing monthly loadings. Match log variance at every close",
+    "control": "Same 3600 seeds with independent monthly firm draws. Cap 30% versus uncapped in each path",
+    "expected": "Isolated Kiln shock 0.02 gives month-three price 26.7563729014 USD and cap gain −81.08899 bp",
+    "adverse": "Zero firm noise removes the contrast. Replace the second monthly draw and verify it has no effect",
+    "check": "tests/persistence.rs#matched_company_variance_and_adverse_cap",
+    "files": [
+      "examples/persistence.rs",
+      "scenarios/carbon.json",
+      "src/analysis/mod.rs",
+      "src/backtest/mod.rs",
+      "src/backtest/rules.rs",
+      "src/generator/draws.rs",
+      "src/generator/mod.rs",
+      "tests/persistence.rs"
+    ],
+    "verdict": "Paired SE met 5 bp. The observed −5.7151 bp change missed the −10 bp criterion",
+    "limit": "Later monthly shock SDs are smaller. The difference cannot isolate persistence alone",
+    "review": "docs/reviews/2026-12-18-validation.md",
+    "digest": "a203f66b15c88cc543d4d939946eb6b9c2a4764fc1bdd33899a679ea5b800704"
   }
 ]
