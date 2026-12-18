@@ -28,50 +28,72 @@ pub(super) fn inspect(dir: &Path, seed: u64, month: Option<u32>) -> Result<Value
         return Ok(json!(load::<Pair>(&dir.join("pair.json"))?));
     };
 
-    let control_market: Market = load(&dir.join("market.json"))?;
-    let separate_market: Market;
-    let variant_market = match plan.comparison {
-        Comparison::Rule { .. } => &control_market,
-        Comparison::Scenario { .. } | Comparison::SectorGrowth { .. } => {
-            separate_market = load(&dir.join("variant_market.json"))?;
-            &separate_market
-        }
-    };
-    let control_backtest = load(&dir.join("control.json"))?;
-    let variant_backtest = load(&dir.join("variant.json"))?;
-    let control = close(&control_market, &control_backtest, month)?;
-    let variant = close(variant_market, &variant_backtest, month)?;
+    let evidence = Evidence::read(&dir, &plan)?;
+    let control = close(&evidence.control_market, &evidence.control, month)?;
+    let variant = close(evidence.variant_market(), &evidence.variant, month)?;
     Ok(json!({
         "seed": seed, "month": month, "control": control, "variant": variant,
         "net_return_delta": variant.net_return.value() - control.net_return.value()
     }))
 }
 
+pub(super) struct Evidence {
+    pub control_market: Market,
+    separate_market: Option<Market>,
+    pub control: Backtest,
+    pub variant: Backtest,
+}
+
+impl Evidence {
+    pub fn read(dir: &Path, plan: &Plan) -> Result<Self> {
+        Ok(Self {
+            control_market: load(&dir.join("market.json"))?,
+            separate_market: match plan.comparison {
+                Comparison::Rule { .. } => None,
+                Comparison::Scenario { .. } | Comparison::SectorGrowth { .. } => {
+                    Some(load(&dir.join("variant_market.json"))?)
+                }
+            },
+            control: load(&dir.join("control.json"))?,
+            variant: load(&dir.join("variant.json"))?,
+        })
+    }
+    pub fn variant_market(&self) -> &Market {
+        self.separate_market
+            .as_ref()
+            .unwrap_or(&self.control_market)
+    }
+}
+
 #[derive(Serialize)]
-struct Close<'a> {
+pub(super) struct Close<'a> {
     #[serde(flatten)]
     frame: &'a Frame,
     record: &'a Record,
     #[serde(skip_serializing_if = "Option::is_none")]
     lagged_signal: Option<&'a Frame>,
-    opening_nav: Nav,
-    contributions: BTreeMap<&'a str, Contribution>,
+    pub(super) opening_nav: Nav,
+    pub(super) contributions: BTreeMap<&'a str, Contribution>,
     gross_return: ReturnFraction,
     cost_return: ReturnFraction,
     net_return: ReturnFraction,
     #[serde(skip_serializing_if = "Option::is_none")]
-    attribution_warning: Option<String>,
+    pub(super) attribution_warning: Option<String>,
 }
 
 #[derive(Serialize)]
-struct Contribution {
+pub(super) struct Contribution {
     opening_price: f64,
     opening_weight: PortfolioWeight,
     price_return: Option<ReturnFraction>,
-    contribution: ReturnFraction,
+    pub(super) contribution: ReturnFraction,
 }
 
-fn close<'a>(market: &'a Market, backtest: &'a Backtest, month: u32) -> Result<Close<'a>> {
+pub(super) fn close<'a>(
+    market: &'a Market,
+    backtest: &'a Backtest,
+    month: u32,
+) -> Result<Close<'a>> {
     let invalid = || {
         Error::new(
             "invalid_evidence",

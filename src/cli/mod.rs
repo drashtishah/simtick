@@ -1,4 +1,5 @@
 mod archive;
+mod attribution;
 mod compare;
 mod destination;
 mod examples;
@@ -88,6 +89,14 @@ enum Command {
     Validate { plan: PathBuf },
     /// Run the plan from a JSON file or - for stdin.
     Run { plan: PathBuf },
+    /// Attribute net returns by seed, phase and stock on verified, replayed runs.
+    Attribution {
+        #[arg(long)]
+        run: String,
+        /// A second study on identical markets. Report its effect minus the first.
+        #[arg(long)]
+        against: Option<String>,
+    },
     /// Repeat a rule comparison at another trading cost. Defaults to the 64-seed cap study.
     CostSensitivity {
         /// Start with a saved rule comparison instead of the built-in zero-fee trial.
@@ -241,6 +250,11 @@ impl Cli {
                 add_commands(&mut out, p);
                 Ok(out)
             }
+            Command::Attribution { run, against } => attribution::report(
+                p,
+                RunId::try_from(run)?,
+                against.map(RunId::try_from).transpose()?,
+            ),
             Command::CostSensitivity { run, cost_bps } => sensitivity::sensitivity(
                 p,
                 run.map(RunId::try_from).transpose()?,

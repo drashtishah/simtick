@@ -1,7 +1,7 @@
 //! Repeat a controlled rule comparison at a second fee, keeping the seed pairs intact.
 use super::ids::RunId;
 use super::{
-    archive::verify,
+    archive::{Manifest, verify},
     examples::{Example, example},
     io::load,
     query::locate,
@@ -49,20 +49,24 @@ fn demo() -> Result<Plan> {
     at_cost(plan, BasisPoints::new(0.0))
 }
 
-fn require_same_market(file: &str, baseline_hash: &str, changed_fee_hash: &str) -> Result<()> {
+pub(super) fn require_same_market(
+    file: &str,
+    baseline_hash: &str,
+    changed_fee_hash: &str,
+) -> Result<()> {
     if baseline_hash != changed_fee_hash {
         return Err(Error::new(
             "different_markets",
             file,
-            "A market changed between fee settings",
-            "Use a common generator build and platform for both runs",
+            "The two studies use different markets",
+            "Use identical market inputs, generator build and platform for both runs",
         ));
     }
     Ok(())
 }
 
-fn require_seed(file: &str, expected: u64, baseline: u64, changed_fee: u64) -> Result<()> {
-    if baseline != expected || changed_fee != expected {
+pub(super) fn require_seed(file: &str, expected: u64, saved: u64) -> Result<()> {
+    if saved != expected {
         return Err(Error::new(
             "misaligned_seed",
             file,
@@ -71,6 +75,27 @@ fn require_seed(file: &str, expected: u64, baseline: u64, changed_fee: u64) -> R
         ));
     }
     Ok(())
+}
+
+// Kept separate from run creation so both defenses can be exercised
+// with real files after manifest verification.
+fn fee_pairs(
+    seed: u64,
+    first: (&Path, &Manifest),
+    second: (&Path, &Manifest),
+) -> Result<(Pair, Pair)> {
+    let market_file = format!("{seed}/market.json");
+    require_same_market(
+        &market_file,
+        &first.1.sha256[&market_file],
+        &second.1.sha256[&market_file],
+    )?;
+    let file = format!("{seed}/pair.json");
+    let baseline: Pair = load(&first.0.join(&file))?;
+    let changed: Pair = load(&second.0.join(&file))?;
+    require_seed(&file, seed, baseline.seed)?;
+    require_seed(&file, seed, changed.seed)?;
+    Ok((baseline, changed))
 }
 
 pub(super) fn sensitivity(
@@ -102,16 +127,11 @@ pub(super) fn sensitivity(
     let mut changed_fee_effects = Vec::new();
     let mut effect_changes_by_seed = Vec::new();
     for seed in &plan.seeds {
-        let market_file = format!("{seed}/market.json");
-        require_same_market(
-            &market_file,
-            &baseline_manifest.sha256[&market_file],
-            &changed_fee_manifest.sha256[&market_file],
+        let (baseline_pair, changed_fee_pair) = fee_pairs(
+            *seed,
+            (&baseline_dir, &baseline_manifest),
+            (&changed_fee_dir, &changed_fee_manifest),
         )?;
-        let pair_file = format!("{seed}/pair.json");
-        let baseline_pair: Pair = load(&baseline_dir.join(&pair_file))?;
-        let changed_fee_pair: Pair = load(&changed_fee_dir.join(&pair_file))?;
-        require_seed(&pair_file, *seed, baseline_pair.seed, changed_fee_pair.seed)?;
         baseline_effects.push(baseline_pair.overall.primary_delta);
         changed_fee_effects.push(changed_fee_pair.overall.primary_delta);
         let change_in_effect =
@@ -122,7 +142,7 @@ pub(super) fn sensitivity(
         {
             return Err(Error::new(
                 "analysis_precision",
-                pair_file,
+                format!("{seed}/pair.json"),
                 "Fee interaction is unresolved at this scale and horizon",
                 format!(
                     "Inspect runs {baseline_id} and {changed_fee_id}. Reduce extreme growth or shorten the interval"
@@ -148,6 +168,56 @@ mod tests {
     use super::*;
 
     #[test]
+    fn fee_guards_check_saved_markets_and_pair_files_after_verification() {
+        use super::super::io::{hash, save};
+        use std::fs;
+        let temp = tempfile::tempdir().unwrap();
+        let project = temp.path();
+        let save_run = |plan| {
+            let id = run(project, plan).unwrap().run_id;
+            let dir = locate(project, &id).unwrap();
+            let (_, manifest) = verify(&dir, &id).unwrap();
+            (dir, manifest)
+        };
+        let base = example(Example::Sector).unwrap();
+        let mut paid = at_cost(base.clone(), BasisPoints::new(25.)).unwrap();
+        let (a, ma) = save_run(base);
+        let (b, mut mb) = save_run(paid.clone());
+        fee_pairs(7, (&a, &ma), (&b, &mb)).unwrap();
+        paid.scenario.phases[0].monthly_growth = 0.02;
+        let (c, mc) = save_run(paid);
+        let mismatch = fee_pairs(7, (&a, &ma), (&c, &mc)).unwrap_err();
+        assert_eq!(mismatch.code, "different_markets");
+        assert_eq!(mismatch.field, "7/market.json");
+
+        // A raw edit fails the digest check. A deliberately rehashed
+        // inconsistent pair passes that check but still fails replay.
+        let file = "7/pair.json";
+        let mut pair: Pair = load(&b.join(file)).unwrap();
+        pair.seed = 8;
+        save(&b.join(file), &pair).unwrap();
+        assert!(verify(&b, &mb.run_id).is_err());
+        mb.sha256
+            .insert(file.into(), hash(&fs::read(b.join(file)).unwrap()));
+        save(&b.join("manifest.json"), &mb).unwrap();
+        let (_, checked) = verify(&b, &mb.run_id).unwrap();
+        let mismatch = fee_pairs(7, (&a, &ma), (&b, &checked)).unwrap_err();
+        assert_eq!(mismatch.code, "misaligned_seed");
+        assert_eq!(mismatch.field, file);
+        assert_eq!(
+            fee_pairs(7, (&b, &checked), (&a, &ma)).unwrap_err().code,
+            "misaligned_seed"
+        );
+        assert_eq!(
+            fee_pairs(7, (&b, &checked), (&b, &checked))
+                .unwrap_err()
+                .code,
+            "misaligned_seed"
+        );
+        assert!(super::super::run::replay(&b, &mb.run_id).is_err());
+    }
+
+    #[test]
     fn fee_settings_must_share_the_market_digest() {
         let file = "7/market.json";
         require_same_market(file, "abc", "abc").unwrap();
@@ -160,9 +230,9 @@ mod tests {
     #[test]
     fn both_pairs_must_match_the_planned_seed() {
         let file = "7/pair.json";
-        require_seed(file, 7, 7, 7).unwrap();
-        for (baseline, changed_fee) in [(8, 7), (7, 8), (8, 8), (6, 7), (7, 6)] {
-            let error = require_seed(file, 7, baseline, changed_fee).unwrap_err();
+        require_seed(file, 7, 7).unwrap();
+        for saved in [8, 6] {
+            let error = require_seed(file, 7, saved).unwrap_err();
             assert_eq!(error.code, "misaligned_seed");
             assert_eq!(error.field, file);
         }
