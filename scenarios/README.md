@@ -1,5 +1,10 @@
 # A charge in July
 
+For other markets see [worldwide generation modes](../docs/research/worldwide.md). The [WDI snapshot](wdi-growth.json) contains real annual GDP growth rates used to construct synthetic profiles. It is a calibration input. It cannot be passed to `generate` as a scenario. Use `simtick generate --mode calibrated --economy WLD --seed 7` or the stress options described in the walkthrough.
+
+## The fictional carbon example
+
+
 [carbon.json](carbon.json) describes four fictional firms over one year. All numbers are invented for teaching. Month zero is the opening valuation. Six months of rising sales give way to two months of contraction and four months of recovery. In July a new charge of $50 per tonne takes effect without warning. It stays in force during the recovery. The growth assumptions describe sales trends. Random shocks can reverse them.
 
 To isolate the charge, set `carbon_price` to zero in **both** the selloff and recovery, keeping every other input and the seed fixed. The two worlds then share every revenue shock and the July contraction. Compare their July prices. Comparing June with July in a single world would mix all three effects.

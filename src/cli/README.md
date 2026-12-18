@@ -1,5 +1,7 @@
 # Reproduce a result from the command line
 
+Use `simtick economies` to discover the [worldwide profiles](../../docs/research/worldwide.md). Both `example cap` and `generate --seed 7` accept `--mode calibrated --economy DEU` or `--mode stress --economy DEU --phase 2 --loss-pct 25`. An omitted mode keeps the input scenario. Pass the resulting example plan directly to `run`. Inspect `generation` in its response. For saved plans, absence of `scenario.generation` denotes the original fictional mode.
+
 All data commands return JSON. Use `--help` for human help. `--json` is accepted and optional. A failed command has a nonzero exit code and a JSON error on standard error with a code, field, message, hint and retry flag. Files named `-` come from standard input.
 
 For a saved study, use `simtick attribution --run ID` for stock contributions, trades, fees and net returns by phase and seed. Add `--against SECOND_ID` for matched comparisons. See the [worked example](../../docs/research/attribution.md) and [method review procedure](../../docs/research/method-review.md).

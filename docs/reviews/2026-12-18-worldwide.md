@@ -1,6 +1,6 @@
 # Worldwide generation review
 
-18 December 2026 · Base `54a8be4daa71817683996297dcacb0b3a6daa77f` · Candidate 0.7.0
+18 December 2026 · Base `54a8be4daa71817683996297dcacb0b3a6daa77f` · [Reviewed 0.7.0 implementation and fixes](https://github.com/drashtishah/simtick/commit/3ff750dee38e1054c10aabcfbcdac5ee720952be)
 
 Can we change the common growth process without inserting historical stock paths, and apply a declared loss relative to a matched baseline? Inspect the [source, assumptions, commands and worked examples](../research/worldwide.md). No strategy was selected or evaluated for predictive power. This was a deterministic verification exercise using the same fictional firms, seed 7 and the bundled phase schedule unless specified.
 

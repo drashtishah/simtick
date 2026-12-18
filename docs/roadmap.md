@@ -2,11 +2,15 @@
 
 Ordered from the [scenario evidence review](reviews/2026-12-18-scenarios.md) and the [eight perspectives](reviews/2026-12-18-perspectives.md). This is an engineering and research queue. Each proposed economic assumption needs its own comparison before adoption. Check off only demonstrated outcomes.
 
-**Next experiment** — Build a longer Indian industry panel using the values actually available on each decision date. The [first check](research/india-sales.md) used revised output data and only four held-out observations per group. The one-for-one rule had lower average absolute error than the fitted slope in both groups. Keep that control. Freeze the sample, sector definitions, release cutoffs, comparison window and minimum improvement before scoring a later period. Compare first releases to revised data and report missing quarters and errors by industry. A separate price study needs contemporaneous exposures and investable price returns.
+## Worldwide generation in 0.7.0
 
-## What remains after the 0.6.0 comparisons
+- [x] Provide [fictional, GDP-calibrated and stress modes](research/worldwide.md) with one economy or aggregate per scenario. Preserve the input vintage, rates and shared shocks for reproduction. [Checks and independent review](reviews/2026-12-18-worldwide.md) cover all available profiles.
 
-1. **Check the data first.** Start with manufacturing. Archive release dates, vintages, coverage and permitted reuse for the panel above. Withhold a fresh period. Keep nominal sales, real output and asset returns distinct.
+**Next experiment** — Test whether the common GDP assumption helps explain sales across economies. Pick industries with comparable definitions in several regions. Freeze the sample, release cutoffs, benchmark, test window and minimum improvement. Use original releases and separately evaluate revised data. Report missing quarters and industry-level errors. Keep the existing [India pilot](research/india-sales.md) as a retrospective example. Its four held-out observations per group favoured the simple benchmark over the fitted slope.
+
+## Open research and engineering priorities
+
+1. **Check transfer across markets.** Compare the global GDP proxy with sector output and a constant-growth control on fresh observations. Keep nominal sales, real output and asset returns distinct. A later multi-country portfolio will need currencies, exposure weights and cross-country dependence. A world aggregate answers a different question.
 2. **Isolate persistence.** The [selected cap](research/selection.md) missed the predeclared 100 bp hurdle under both generators. Quarterly shocks also changed annual variance and mean sales. Design a separate variance-matched challenge and plan its precision independently. Preserve the original 256 histories and their result.
 3. **Estimate the assumptions that matter.** Validate factor exposures, recovery, emissions, damage, supplier and demand parameters against independent observations before using them beyond sensitivity checks. A single conditional path gives no probability. Include more than one direction and check plausibility before interpreting reverse stress.
 4. **Check operational realism.** Validate corporate actions, membership, business-day notice, volume, partial fills and cost inputs with dated examples before interpreting a live index or trading result. The research modules use fractional holdings and monthly closes.

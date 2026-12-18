@@ -28,6 +28,18 @@ The first result shows how a 40% stock cap changed concentration. Each pair shar
 
 Use the returned `run_id` in the [CLI walkthrough](../src/cli/README.md). A fresh agent can start with `simtick capabilities` and `simtick --project .simtick status`. Each run saves its plan, inputs, numerical evidence and questions. A follow-up run gets its own folder.
 
+## Choose a generation mode
+
+The [worldwide walkthrough](research/worldwide.md) includes a matched example and the source calculations. Use `simtick economies` to list available economies and aggregates, then `simtick economies WLD` to inspect the world series. Pick one code per scenario.
+
+| Example | Assumptions |
+| --- | --- |
+| `simtick example cap --mode fictional` | The original rally, contraction and recovery |
+| `simtick example cap --mode calibrated --economy JPN` | Japan's GDP growth sets two common inputs. Firm data and individual paths remain fictional. |
+| `simtick example cap --mode stress --economy JPN --phase 2 --loss-pct 25` | The same calibration plus a 25% sales shortfall relative to the matched unstressed path by the end of phase 2 |
+
+The commands print plans. Pipe one to `simtick validate -` or `simtick run -`. Omit the economy in stress mode to keep the original fictional trends as the baseline. The [sector example](research/sector-sensitivity.md) requires fictional mode because it prescribes industry growth directly.
+
 ## Find and repeat earlier work
 
 Run `simtick history --details` to find an experiment by its question, version and number of market histories. Use the IDs it returns with the [experiment commands](../src/cli/README.md#manage-saved-experiments).
@@ -80,6 +92,7 @@ The included inputs are illustrative. Simulated frequencies describe this model.
 | Change | Starting point |
 | --- | --- |
 | Company exposures or the economic story | [Scenario inputs and units](../scenarios/README.md) |
+| Country profiles, calibrated drift and stress | [Generation choices](../src/scenario/generation.rs) |
 | Shock process or valuation | [Market generation](../src/generator/README.md) |
 | Scoring formulas, selection, caps or trading | [Portfolio decisions](../src/backtest/README.md) |
 | Fee rates, weights, portfolio value and returns | [Units](../src/units.rs) |

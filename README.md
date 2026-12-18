@@ -22,6 +22,17 @@ cargo build --locked --release
 
 This example tests whether limiting each stock to 40% spreads the money more evenly across four companies.
 
+## Choose how to generate a market
+
+Keep the fictional default or choose one of [199 economy profiles and 48 aggregates](docs/research/worldwide.md), including the world. The calibrated mode uses annual GDP growth for the common sales trend and shared shock scale. The stock paths stay synthetic.
+
+```sh
+./target/release/simtick economies
+./target/release/simtick economies USA
+./target/release/simtick example cap --mode calibrated --economy USA | ./target/release/simtick run -
+./target/release/simtick example cap --mode stress --economy USA --phase 2 --loss-pct 25 | ./target/release/simtick run -
+```
+
 [Getting started](docs/guide.md) · [Agent workflow](src/cli/README.md) · [Model assumptions](docs/research/README.md)
 
 Before changing an economic or statistical rule, follow the [method review](docs/research/method-review.md). See [current priorities and results](docs/roadmap.md) for the experiments and their limits.
