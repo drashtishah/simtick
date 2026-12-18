@@ -4,7 +4,7 @@ pub(super) fn signal_month(month: u32, interval: u32, lag: u32) -> Option<u32> {
     observation(month, month.is_multiple_of(interval), lag)
 }
 
-pub(super) fn observation(month: u32, scheduled: bool, lag: u32) -> Option<u32> {
+pub(crate) fn observation(month: u32, scheduled: bool, lag: u32) -> Option<u32> {
     match (month, scheduled) {
         (0, _) => Some(0),
         (_, true) => month.checked_sub(lag),

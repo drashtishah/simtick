@@ -5,6 +5,7 @@ mod numeric;
 pub use error::{Error, Result};
 pub mod analysis;
 pub mod backtest;
+pub mod execution;
 pub mod experiment;
 pub mod generator;
 pub mod scenario;

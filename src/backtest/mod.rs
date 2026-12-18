@@ -1,7 +1,7 @@
 //! Monthly, fully invested long-only portfolios on a fixed stock universe.
 //! See README.md for the timing and accounting conventions.
-mod rules;
-mod schedule;
+pub(crate) mod rules;
+pub(crate) mod schedule;
 pub use rules::{Expr, Strategy, Weighting};
 
 use crate::{
@@ -48,7 +48,7 @@ fn bad_market(month: u32, message: &str) -> Error {
     )
 }
 
-fn check_market(market: &Market) -> Result<usize> {
+pub(crate) fn check_market(market: &Market) -> Result<usize> {
     let first = market
         .frames
         .first()

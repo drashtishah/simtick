@@ -201,13 +201,13 @@ fn resolve_cutoff(ranked: &mut [(&String, f64)], k: usize) {
 }
 
 #[derive(Default)]
-pub(super) struct Decision {
+pub(crate) struct Decision {
     pub targets: BTreeMap<String, PortfolioWeight>,
     pub scores: BTreeMap<String, f64>,
     pub reasons: BTreeMap<String, String>,
 }
 
-pub(super) fn decide(stocks: &[Stock], rule: &Strategy, month: u32) -> Result<Decision> {
+pub(crate) fn decide(stocks: &[Stock], rule: &Strategy, month: u32) -> Result<Decision> {
     let mut decision = Decision::default();
     let mut ranked = Vec::new();
     for stock in stocks {
