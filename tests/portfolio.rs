@@ -454,3 +454,27 @@ fn a_large_uniform_portfolio_stays_fully_invested() {
     let book = run(&market, &Strategy::default()).unwrap();
     assert!((book.records[0].weights["S0"].value() * 10_000. - 1.).abs() <= f64::EPSILON);
 }
+
+// Hand-set equity values in millions. See docs/reviews/2026-12-18-scenarios.md.
+#[test]
+fn same_market_loss_different_industries() {
+    for (end, expected_bp) in [
+        ([23.52, 5.88, 5.88, 5.88], 0.),
+        ([23.328, 5.832, 6., 6.], 32.),
+        ([24., 6., 5.58, 5.58], -80.),
+    ] {
+        let market = history(&[&[24., 6., 6., 6.], &end]);
+        let net = |cap| {
+            let strategy = Strategy {
+                cap,
+                cost_bps: BasisPoints::new(0.),
+                ..Strategy::default()
+            };
+            run(&market, &strategy).unwrap().records[1].nav.value() - 1.
+        };
+        let control = net(None);
+        let capped = net(Some(PortfolioWeight::new(0.4)));
+        close(control, -0.02);
+        close(capped - control, expected_bp / 10_000.);
+    }
+}
