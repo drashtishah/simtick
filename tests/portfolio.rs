@@ -1,7 +1,7 @@
 use proptest::prelude::*;
 use serde_json::json;
 use simtick::{
-    backtest::{Strategy, Weighting, run},
+    backtest::{Expr, Strategy, Weighting, run},
     generator::{Frame, Market, Stock},
     units::{BasisPoints, PortfolioWeight},
 };
@@ -185,6 +185,35 @@ fn cap_can_force_a_second_cap() {
 }
 
 #[test]
+fn cap_feasibility_depends_on_the_selected_and_eligible_stocks() {
+    let mut market = history(&[&[1.; 4]]);
+    for (stock, earnings) in market.frames[0].stocks.iter_mut().zip([8., 2., 1., 0.]) {
+        stock.earnings = earnings;
+    }
+    // Three slots at planning time, or four slots with only three positive scores.
+    let third = 1.0_f64 / 3.0;
+    for (top_k, field) in [(Some(3), "strategy.cap"), (None, "strategy.weighting")] {
+        let mut rule = Strategy {
+            weighting: Weighting::Score(Expr::Earnings),
+            top_k,
+            cap: Some(PortfolioWeight::new(third)),
+            ..Strategy::default()
+        };
+        let book = run(&market, &rule).unwrap();
+        let weights = &book.records[0].weights;
+        for id in ["S0", "S1", "S2"] {
+            close(weights[id].value(), third);
+        }
+        assert_eq!(weights["S3"].value(), 0.);
+
+        rule.cap = Some(PortfolioWeight::new(third.next_down()));
+        let error = run(&market, &rule).unwrap_err();
+        assert_eq!(error.code, "invalid_strategy");
+        assert_eq!(error.field, field);
+    }
+}
+
+#[test]
 fn custom_scores_exclude_losses_and_break_ties_by_id() {
     let strategy: Strategy = serde_json::from_value(json!({
         "weighting":{"score":{"div":["earnings", "market_cap"]}}, "top_k":1
@@ -235,13 +264,32 @@ fn reject_unsafe_rules_and_malformed_history() {
 
 proptest! {
     #[test]
-    fn capped_weights_fully_invest(prices in prop::collection::vec(0.01f64..1000., 2..40), extra in 0.0f64..1.) {
+    fn capped_weights_fully_invest_and_keep_free_weights_proportional(prices in prop::collection::vec(0.01f64..1000., 2..40), extra in 0.0f64..1.) {
         let cap = (1.0 / prices.len() as f64 + extra).min(1.0);
         let strategy = Strategy {cap:Some(PortfolioWeight::new(cap)), ..Default::default()};
         let records = run(&history(&[&prices]), &strategy).unwrap().records;
         let weights = &records[0].weights;
         prop_assert!(weights.values().all(|w| w.value()>=0. && w.value()<=cap));
         prop_assert!((weights.values().map(|w| w.value()).sum::<f64>() - 1.0).abs() < 1e-12);
+
+        // Each firm has one share. Below the cap, every dollar of market
+        // value must receive the same portfolio weight, even after redistribution.
+        let mut free_scale = None;
+        for (i, price) in prices.iter().enumerate() {
+            let weight = weights[&format!("S{i}")].value();
+            if weight < cap {
+                let scale = weight / price;
+                let reference = *free_scale.get_or_insert(scale);
+                prop_assert!((scale / reference - 1.0).abs() < 1e-12);
+            }
+        }
+        if let Some(scale) = free_scale {
+            for (i, price) in prices.iter().enumerate() {
+                let expected = (scale * price).min(cap);
+                let weight = weights[&format!("S{i}")].value();
+                prop_assert!((weight - expected).abs() < 1e-12);
+            }
+        }
     }
 
     #[test]

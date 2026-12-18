@@ -49,6 +49,30 @@ fn demo() -> Result<Plan> {
     at_cost(plan, BasisPoints::new(0.0))
 }
 
+fn require_same_market(file: &str, baseline_hash: &str, changed_fee_hash: &str) -> Result<()> {
+    if baseline_hash != changed_fee_hash {
+        return Err(Error::new(
+            "different_markets",
+            file,
+            "A market changed between fee settings",
+            "Use a common generator build and platform for both runs",
+        ));
+    }
+    Ok(())
+}
+
+fn require_seed(file: &str, expected: u64, baseline: u64, changed_fee: u64) -> Result<()> {
+    if baseline != expected || changed_fee != expected {
+        return Err(Error::new(
+            "misaligned_seed",
+            file,
+            "Stored pair has a different seed",
+            "Check both runs and regenerate any inconsistent pair",
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn sensitivity(
     project: &Path,
     run_id: Option<RunId>,
@@ -79,25 +103,15 @@ pub(super) fn sensitivity(
     let mut effect_changes_by_seed = Vec::new();
     for seed in &plan.seeds {
         let market_file = format!("{seed}/market.json");
-        if baseline_manifest.sha256[&market_file] != changed_fee_manifest.sha256[&market_file] {
-            return Err(Error::new(
-                "different_markets",
-                market_file,
-                "A market changed between fee settings",
-                "Use a common generator build and platform for both runs",
-            ));
-        }
+        require_same_market(
+            &market_file,
+            &baseline_manifest.sha256[&market_file],
+            &changed_fee_manifest.sha256[&market_file],
+        )?;
         let pair_file = format!("{seed}/pair.json");
         let baseline_pair: Pair = load(&baseline_dir.join(&pair_file))?;
         let changed_fee_pair: Pair = load(&changed_fee_dir.join(&pair_file))?;
-        if baseline_pair.seed != *seed || changed_fee_pair.seed != *seed {
-            return Err(Error::new(
-                "misaligned_seed",
-                pair_file,
-                "Stored pair has a different seed",
-                "Check both runs and regenerate any inconsistent pair",
-            ));
-        }
+        require_seed(&pair_file, *seed, baseline_pair.seed, changed_fee_pair.seed)?;
         baseline_effects.push(baseline_pair.overall.primary_delta);
         changed_fee_effects.push(changed_fee_pair.overall.primary_delta);
         let change_in_effect =
@@ -127,4 +141,30 @@ pub(super) fn sensitivity(
         "change_in_effect":summarize(&effect_changes_by_seed)?,
         "scope":"The standard error describes simulation noise under the specified model. Inspect both saved runs for warnings, timing and sensitivity to the assumptions."
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fee_settings_must_share_the_market_digest() {
+        let file = "7/market.json";
+        require_same_market(file, "abc", "abc").unwrap();
+        assert!(require_same_market(file, "abd", "abc").is_err());
+        let error = require_same_market(file, "abc", "abd").unwrap_err();
+        assert_eq!(error.code, "different_markets");
+        assert_eq!(error.field, file);
+    }
+
+    #[test]
+    fn both_pairs_must_match_the_planned_seed() {
+        let file = "7/pair.json";
+        require_seed(file, 7, 7, 7).unwrap();
+        for (baseline, changed_fee) in [(8, 7), (7, 8), (8, 8), (6, 7), (7, 6)] {
+            let error = require_seed(file, 7, baseline, changed_fee).unwrap_err();
+            assert_eq!(error.code, "misaligned_seed");
+            assert_eq!(error.field, file);
+        }
+    }
 }
