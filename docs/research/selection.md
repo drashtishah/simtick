@@ -76,6 +76,8 @@ python3 verification/selection.py --project "$project"
 python3 verification/selection.py --project "$project" --audit
 ```
 
+Use `python3 verification/selection.py --check` to test the design, ranking, reuse examples and adverse case without drawing a new holdout.
+
 Omit `--project` on a new run for a disposable check. Keep the directory to
 retain the Rust declaration, discovery and holdout runs, frozen selection
 and result under `searches/ID/`. The companion adds `challenge.json` with
@@ -91,8 +93,11 @@ holdout. For example, using one saved holdout seed in a new discovery plan
 flags both IDs and their roles even when both Rust checks pass. Shared
 discovery alone is expected. An identical declaration with fresh holdouts
 is a separate warning because retrying until a favorable result compromises
-the fixed budget. A collision, repeated declaration or unfinished search flags
-the project as exploratory. Broken complete evidence stops the check. A clean
+the fixed budget. A collision, repeated declaration, unfinished search or absence of completed
+searches flags the project as exploratory. A complete search matching the
+declared design also needs its `challenge.json`. An audit reports missing
+files under `missing_challenges` and flags the project as exploratory. The
+writer excludes its own pending file while assembling the initial snapshot. Broken complete evidence stops the check. A clean
 scan cannot detect standalone runs, removed files, another project or repeated
 adaptation on earlier results. [Dwork et al., pp. 1–2](https://arxiv.org/pdf/1506.02629#page=1)
 explain why adaptive reuse risks overfitting. This check offers no statistical

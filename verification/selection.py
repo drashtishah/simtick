@@ -60,8 +60,15 @@ def repeats(declarations):
     return [ids for ids in groups.values() if len(ids) > 1]
 
 
-def audit(project):
+def missing_challenges(declarations, expected, complete, present):
+    return sorted(name for name, record in declarations
+                  if record == expected and name in complete and name not in present)
+
+
+def audit(project, *, preparing=None):
     entries, incomplete, challenges, declarations = [], [], [], []
+    expected = design(project)
+    complete = set()
     for folder in sorted((project / "searches").iterdir()):
         if not folder.is_dir():
             continue
@@ -69,10 +76,11 @@ def audit(project):
             incomplete.append(folder.name)
         else:
             assert cli(project, "search", "--verify", folder.name)["verified"]
+            complete.add(folder.name)
             if (folder / "challenge.json").exists():
                 saved = read(folder / "challenge.json")
                 del saved["audit"]  # Historical scan. Recompute current overlap below.
-                assert saved == calculate(folder, design(project)), folder
+                assert saved == calculate(folder, expected), folder
                 challenges.append(folder.name)
         for role, file, key in [("discovery", "design.json", "plan"),
                                 ("holdout", "selection.json", "holdout_plan")]:
@@ -82,12 +90,16 @@ def audit(project):
                 entries.append((folder.name, role, record[key]["seeds"]))
                 if role == "discovery":
                     declarations.append((folder.name, record))
+    # The writer has calculated this one challenge and is assembling its
+    # historical snapshot. A later --audit always requires the file on disk.
+    missing = missing_challenges(declarations, expected, complete, set(challenges) | {preparing})
     hits = collisions(entries)
     repeated = repeats(declarations)
     return dict(checked=sorted({name for name, _, _ in entries}), incomplete=incomplete,
-                challenges=challenges, holdout_reuse=hits, repeated_declarations=repeated,
+                challenges=challenges, missing_challenges=missing,
+                holdout_reuse=hits, repeated_declarations=repeated,
                 scope="Saved searches only. Standalone runs and other projects excluded.",
-                exploratory=bool(hits or incomplete or repeated))
+                exploratory=bool(hits or incomplete or repeated or missing or not complete))
 
 
 def rebuild(scenario, frames, block):
@@ -186,16 +198,20 @@ def calculate(folder, search):
                 quarterly_company_shocks=alternative, paired_change=change, pairs=pairs)
 
 
-def study(project):
+def checked_design(project):
     search = design(project)
     adverse_case(search["plan"]["scenario"])
     checked = cli(project, "search", "-", "--validate", plan=search)
     assert checked["valid"] and checked["resolved"] == search
+    return search
+
+
+def study(project):
+    search = checked_design(project)
     response = cli(project, "search", "-", plan=search)
     folder = project / "searches" / response["search_id"]
-    reuse = audit(project)
     result = calculate(folder, search)
-    result["audit"] = reuse
+    result["audit"] = audit(project, preparing=folder.name)
     with (folder / "challenge.json").open("x", encoding="utf-8") as output:
         json.dump(result, output, indent=2, allow_nan=False)
     del result["pairs"]
@@ -227,7 +243,9 @@ def main():
         raise SystemExit("Run without -O to keep checks enabled")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, help="Keep all evidence in this project")
-    parser.add_argument("--audit", action="store_true", help="Recheck saved searches only")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="Test the design without drawing a holdout")
+    mode.add_argument("--audit", action="store_true", help="Recheck saved searches only")
     args = parser.parse_args()
     assert select([0.15, 0.150000000001, 0.1]) == 1
     assert select([0.0, 1e-12]) == 0
@@ -236,6 +254,17 @@ def main():
                ("b", "discovery", [11, 22]), ("b", "holdout", [33]),
                ("c", "holdout", [11, 33])]
     assert [h["seed"] for h in collisions(entries)] == [22, 11, 11, 33]
+    declarations = [("missing", 1), ("other", 2), ("saved", 1), ("unfinished", 1)]
+    assert missing_challenges(declarations, 1, {"missing", "other", "saved"}, {"saved"}) == ["missing"]
+    if args.check:
+        if args.project:
+            parser.error("--check uses a disposable project")
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            checked_design(project)
+            assert not (project / "searches").exists()
+            print("Design, ranking, reuse and adverse scenario checked without sampling.")
+        return
     if args.audit:
         if not args.project:
             parser.error("--audit requires --project")
