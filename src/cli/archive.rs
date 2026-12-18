@@ -159,7 +159,7 @@ pub(super) fn supported_build(engine: &str, generator: &str, build: Option<&Buil
             generator == "annual-pe-v2" && build.is_some_and(Build::well_formed)
         }
         "0.4.1" => generator == "annual-pe-v3" && build.is_some_and(Build::well_formed),
-        "0.5.0" | "0.6.0" | "0.7.0" => {
+        "0.5.0" | "0.6.0" | "0.7.0" | "0.8.0" => {
             generator == "annual-pe-v4" && build.is_some_and(Build::well_formed)
         }
         ENGINE => generator == GENERATOR && build.is_some_and(Build::well_formed),
@@ -193,12 +193,15 @@ pub(super) fn verify_selected(
         return Err(mismatch("plan.json"));
     }
     let plan: Plan = super::io::parse(&plan_bytes)?;
-    if manifest.engine != ENGINE
-        && (matches!(
-            plan.scenario.generation,
-            simtick::scenario::Generation::International { .. }
-        ) || (manifest.engine != "0.7.0" && !plan.scenario.generation.is_fictional()))
-    {
+    use simtick::scenario::Generation;
+    let supported_mode = match &plan.scenario.generation {
+        Generation::Fictional { .. } => true,
+        Generation::International { world } => {
+            manifest.engine == ENGINE || (manifest.engine == "0.8.0" && !world.uses_extensions())
+        }
+        _ => matches!(manifest.engine.as_str(), "0.7.0" | "0.8.0" | ENGINE),
+    };
+    if !supported_mode {
         return Err(mismatch("plan.json"));
     }
     let design = plan.validate()?;
@@ -213,7 +216,7 @@ pub(super) fn verify_selected(
     {
         if !matches!(
             manifest.engine.as_str(),
-            "0.3.0" | "0.4.0" | "0.4.1" | "0.5.0" | "0.6.0" | "0.7.0" | ENGINE
+            "0.3.0" | "0.4.0" | "0.4.1" | "0.5.0" | "0.6.0" | "0.7.0" | "0.8.0" | ENGINE
         ) {
             return Err(mismatch(lineage::FILE));
         }
@@ -286,6 +289,7 @@ mod tests {
         assert!(supported_build("0.5.0", "annual-pe-v4", Some(&build)));
         assert!(!supported_build("0.5.0", "annual-pe-v3", Some(&build)));
         assert!(supported_build("0.6.0", "annual-pe-v4", Some(&build)));
+        assert!(supported_build("0.8.0", "annual-pe-v4", Some(&build)));
         assert!(supported_build("0.7.0", "annual-pe-v4", Some(&build)));
         assert!(!supported_build("0.6.0", "annual-pe-v3", Some(&build)));
         assert!(!supported_build(ENGINE, "annual-pe-v3", Some(&build)));

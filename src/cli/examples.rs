@@ -15,6 +15,7 @@ pub(super) enum Example {
     Lag,
     Sector,
     International,
+    Regional,
 }
 
 pub(super) fn example(which: Example) -> Result<Plan> {
@@ -39,11 +40,15 @@ pub(super) fn example(which: Example) -> Result<Plan> {
     };
     match which {
         Example::Cap => {}
-        Example::International => {
+        Example::International | Example::Regional => {
+            let regional = matches!(which, Example::Regional);
             plan.scenario = plan
                 .scenario
-                .with_generation(super::modes::international()?)?;
+                .with_generation(super::modes::international(regional)?)?;
             plan.question = "Does a 40% stock cap reduce concentration for a USD investor with unhedged foreign holdings?".into();
+            if regional {
+                plan.question="Does a 40% stock cap reduce concentration for a EUR investor with a shared European factor?".into();
+            }
             super::modes::label_periods(&mut plan.scenario);
         }
         Example::Sector => {

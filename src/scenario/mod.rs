@@ -140,7 +140,7 @@ impl Scenario {
 
     pub fn all_noise_zero(&self) -> bool {
         if let Generation::International { world } = &self.generation
-            && world.drives_prices()
+            && world.drives_prices(self)
         {
             return false;
         }

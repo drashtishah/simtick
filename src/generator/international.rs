@@ -1,4 +1,4 @@
-//! One global innovation, independent residuals per economy and per currency.
+//! Global and regional innovations, independent residuals per economy and per currency.
 //! Company cash flows are kept at opening FX until each close is valued.
 use super::draws::stream;
 use crate::{
@@ -6,7 +6,7 @@ use crate::{
     numeric::{Sum, sum},
     scenario::{
         Calibration, Generation, Scenario,
-        international::{Currency, Issuer},
+        international::{Currency, Issuer, Regional, is_usd, usd},
     },
 };
 use rand::Rng;
@@ -20,6 +20,10 @@ use std::collections::BTreeMap;
 #[serde(deny_unknown_fields)]
 pub struct WorldFrame {
     pub global_z: f64,
+    #[serde(default = "usd", skip_serializing_if = "is_usd")]
+    pub base_currency: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub regional_z: BTreeMap<String, f64>,
     pub countries: BTreeMap<String, CountryMove>,
     pub currencies: BTreeMap<String, Quote>,
 }
@@ -58,18 +62,32 @@ fn invalid(field: &str) -> Error {
 
 struct Factor {
     loading: f64,
+    regional: Option<Regional>,
     residual: ChaCha8Rng,
 }
 
 impl Factor {
-    fn draw(&mut self, z: f64) -> f64 {
+    fn draw(&mut self, z: f64, groups: &BTreeMap<String, f64>) -> f64 {
         let a = self.loading;
-        a * z + ((1. - a) * (1. + a)).sqrt() * self.residual.sample::<f64, _>(StandardNormal)
+        let e = self.residual.sample::<f64, _>(StandardNormal);
+        let residual = (1. - a) * (1. + a);
+        if let Some(r) = &self.regional {
+            let b = r.loading;
+            if b != 0. {
+                // Use the same rounded squared norm as validation. A boundary
+                // touch must not introduce any private component.
+                let private = 1. - (a * a + b * b);
+                return a * z + b * groups[&r.group] + private.sqrt() * e;
+            }
+        }
+        a * z + residual.sqrt() * e
     }
 }
 
 pub(super) struct Paths<'a> {
     global: ChaCha8Rng,
+    base_currency: &'a str,
+    groups: BTreeMap<&'a str, ChaCha8Rng>,
     countries: BTreeMap<&'a str, (Calibration, Factor)>,
     fx: BTreeMap<&'a str, (&'a Currency, Factor, Sum)>,
     firms: BTreeMap<&'a str, (&'a Issuer, &'a str)>,
@@ -92,6 +110,7 @@ impl<'a> Paths<'a> {
                     country.profile.calibrate()?,
                     Factor {
                         loading: country.loading,
+                        regional: country.regional.clone(),
                         residual: stream(seed, 4, code),
                     },
                 ),
@@ -105,6 +124,7 @@ impl<'a> Paths<'a> {
                     c,
                     Factor {
                         loading: c.loading,
+                        regional: c.regional.clone(),
                         residual: stream(seed, 5, &c.code),
                     },
                     Sum::default(),
@@ -116,7 +136,16 @@ impl<'a> Paths<'a> {
             .iter()
             .map(|i| (i.id.as_str(), (i, home[i.home.as_str()])))
             .collect();
+        let groups = world
+            .countries
+            .iter()
+            .filter_map(|c| c.regional.as_ref())
+            .chain(world.currencies.iter().filter_map(|c| c.regional.as_ref()))
+            .map(|r| (r.group.as_str(), stream(seed, 6, &r.group)))
+            .collect();
         Ok(Some(Self {
+            groups,
+            base_currency: &world.base_currency,
             global: stream(seed, 3, ""),
             countries,
             fx,
@@ -130,12 +159,26 @@ impl<'a> Paths<'a> {
         } else {
             self.global.sample(StandardNormal)
         };
+        let regional_z = self
+            .groups
+            .iter_mut()
+            .map(|(&key, stream)| {
+                (
+                    key.to_string(),
+                    if opening {
+                        0.
+                    } else {
+                        stream.sample(StandardNormal)
+                    },
+                )
+            })
+            .collect();
         let mut countries = BTreeMap::new();
         for (&code, (fit, factor)) in &mut self.countries {
             let shock = if opening {
                 0.
             } else {
-                fit.monthly_market_log_sd * factor.draw(z)
+                fit.monthly_market_log_sd * factor.draw(z, &regional_z)
             };
             let log_growth = if opening {
                 0.
@@ -155,7 +198,7 @@ impl<'a> Paths<'a> {
             let log_change = if opening {
                 0.
             } else {
-                c.monthly_log_drift + c.monthly_log_sd * factor.draw(z)
+                c.monthly_log_drift + c.monthly_log_sd * factor.draw(z, &regional_z)
             };
             // Repeatedly multiplying rounded factors can flip eligibility at break-even.
             let spot = c.usd_per_unit * cumulative.add(log_change).exp();
@@ -172,6 +215,8 @@ impl<'a> Paths<'a> {
         }
         Ok(WorldFrame {
             global_z: z,
+            base_currency: self.base_currency.to_string(),
+            regional_z,
             countries,
             currencies,
         })
@@ -191,6 +236,9 @@ impl<'a> Paths<'a> {
             return Err(invalid(id));
         }
         Ok(Translation {
+            base_spot: frame.currencies[self.base_currency].usd_per_unit,
+            initial,
+            home_account: self.base_currency == currency,
             currency,
             spot,
             multiplier,
@@ -200,6 +248,9 @@ impl<'a> Paths<'a> {
 }
 
 pub(super) struct Translation<'a> {
+    pub base_spot: f64,
+    initial: f64,
+    home_account: bool,
     currency: &'a str,
     spot: f64,
     pub multiplier: f64,
@@ -207,6 +258,16 @@ pub(super) struct Translation<'a> {
 }
 
 impl Translation<'_> {
+    // In a home account without a retained USD charge the two conversions
+    // cancel exactly. Value at opening FX to avoid spurious seed dependence.
+    pub fn cancel_home_fx(&mut self) {
+        if self.home_account {
+            self.spot = self.initial;
+            self.base_spot = self.initial;
+            self.multiplier = 1.;
+        }
+    }
+
     pub fn local(&self, price: f64, revenue: f64) -> Result<Local> {
         let price = price / self.spot;
         let revenue = revenue / self.spot;

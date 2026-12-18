@@ -2,6 +2,8 @@
 
 An investor holds four fictional companies in one unhedged USD account. Kiln reports in dollars but 30% of its sales exposure is German. Forge and Thread share a euro quote. Loom reports in yen. The [GDP profiles](worldwide.md) come from the World Bank. The firms, exposures, currencies assigned to countries, FX parameters and correlations are scenario choices. No security prices or historical currency paths enter the simulation.
 
+Use the [regional example](regional.md) for a shared regional shock or another account currency. The conventions below describe the original USD example.
+
 ## Run and inspect
 
 From the repository root, use a fresh directory for the following files.
@@ -27,7 +29,7 @@ Start with the example plan above. Under `scenario.generation.world` use at leas
 
 Use exactly one issuer per company. A home determines the local unit, even when demand comes from elsewhere. Positive exposure fractions must sum to one within 1e−12. Set a finite `sales_beta` for each firm. Zero removes the macro effect on sales. A negative value reverses it. The [sector output test](sector-output.md) failed to justify automatic fitted betas. [European sales evidence](euro-sales.md) motivates a separate industry test. Neither dataset sets company parameters.
 
-Keep common growth and market noise at zero and leave out sector growth overrides. Industry and company noise can vary by phase. The [validator](../../src/scenario/international.rs) checks all references, complete source observations, weights, quote signs, scales and loadings. It limits each path to four million combined country, currency and sales exposure observations, including opening. Use the dedicated example without stacking another generation mode. The stand-alone single-market stress diagnostics assume a fixed USD floor and reject these scenarios.
+Keep common growth and market noise at zero and leave out sector growth overrides. Industry and company noise can vary by phase. The [validator](../../src/scenario/international.rs) checks all references, complete source observations, weights, quote signs, scales and loadings. It limits each path to four million combined regional, country, currency and sales exposure observations, including opening. Use the dedicated example without stacking another generation mode. The stand-alone single-market stress diagnostics assume a fixed USD floor and reject these scenarios.
 
 ## Which shocks move together?
 

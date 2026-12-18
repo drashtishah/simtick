@@ -117,8 +117,14 @@ pub(super) fn catalogue(code: Option<String>) -> Result<Value> {
     }
 }
 
-pub(super) fn international() -> Result<Generation> {
-    use simtick::scenario::international::{Country, Currency, Exposure, Issuer, World};
+pub(super) fn international(regional: bool) -> Result<Generation> {
+    use simtick::scenario::international::{Country, Currency, Exposure, Issuer, Regional, World};
+    let europe = || {
+        Some(Regional {
+            group: "Europe".into(),
+            loading: 0.6,
+        })
+    };
     let mut countries = Vec::new();
     for (code, currency, loading) in [
         ("USA", "USD", 0.6),
@@ -127,12 +133,22 @@ pub(super) fn international() -> Result<Generation> {
     ] {
         countries.push(Country {
             profile: Profile::load(code)?,
+            regional: if regional && code == "DEU" {
+                europe()
+            } else {
+                None
+            },
             currency: currency.into(),
             loading,
         });
     }
     let quote = |code: &str, usd_per_unit, monthly_log_sd, loading| Currency {
         code: code.into(),
+        regional: if regional && matches!(code, "EUR" | "GBP") {
+            europe()
+        } else {
+            None
+        },
         usd_per_unit,
         monthly_log_drift: 0.,
         monthly_log_sd,
@@ -150,7 +166,8 @@ pub(super) fn international() -> Result<Generation> {
             })
             .collect(),
     };
-    let world = World {
+    let mut world = World {
+        base_currency: if regional { "EUR" } else { "USD" }.into(),
         countries,
         currencies: vec![
             quote("EUR", 1.10, 0.02, 0.3),
@@ -163,6 +180,18 @@ pub(super) fn international() -> Result<Generation> {
             firm("thread", "DEU", &[("DEU", 0.5), ("JPN", 0.5)]),
         ],
     };
+    if regional {
+        for (code, currency) in [("FRA", "EUR"), ("GBR", "GBP")] {
+            world.countries.push(Country {
+                profile: Profile::load(code)?,
+                currency: currency.into(),
+                loading: 0.5,
+                regional: europe(),
+            });
+        }
+        world.currencies.push(quote("GBP", 1.30, 0.02, 0.3));
+        world.issuers[3] = firm("thread", "GBR", &[("FRA", 0.5), ("JPN", 0.5)]);
+    }
     Ok(Generation::International {
         world: Box::new(world),
     })

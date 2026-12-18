@@ -52,3 +52,4 @@ Keep one ID in backticks for each method. Explain additions or retirements in th
 | Industry evidence | `euro_sales`, `sector_output` |
 | Multi-country portfolios | `country_factors`, `fx_translation` |
 | Dated comparisons | `dated_sales`, `dependence`, `persistence` |
+| Regional and liquidity extensions | `regional_factor`, `account_currency`, `partial_fills` |

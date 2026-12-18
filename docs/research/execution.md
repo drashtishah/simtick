@@ -2,7 +2,7 @@
 
 Two firms each have one share. Prices move from (1, 1) to (3, 1) and back. **Holding the original shares ends at 1 NAV. Resetting to equal weights at the middle close ends at 4/3.** Both start with half a share of each firm. At the middle close the account has 2 units. Selling 0.5 units of the winner and buying the same value of its partner leaves 1/3 and 1 shares. Delaying the reset to the end loses the entire benefit. The path was chosen to reward selling before a reversal. It supplies no estimate of average performance.
 
-Run the [deterministic cases](../../tests/execution.rs) from the repository root with `cargo test --locked --test execution`. No seeds or external data are involved. [execution::run](../../src/execution.rs) takes a Simtick Market and a separate research Plan. The tests use hand-set closes to isolate each change. Compare ending NAV minus one on identical paths, including any initial charge. The default endows the full market and holds. The first test checks this control against the regular backtester with fixed outstanding shares. The research options leave CLI plans and saved studies unchanged.
+Run the [deterministic cases](../../tests/execution.rs) from the repository root with `cargo test --locked --test execution`. The tests run offline with fixed paths and a few published inputs. [execution::run](../../src/execution.rs) takes a Simtick Market and a separate research Plan. The tests use hand-set closes to isolate each change. Compare ending NAV minus one on identical paths, including any initial charge. The default endows the full market and holds. The first test checks this control against the regular backtester with fixed outstanding shares. The research options leave CLI plans and saved studies unchanged.
 
 ## Which information was available?
 
@@ -38,13 +38,30 @@ The first group's 30 and 10 split the 40% budget three to one. A 24% ceiling on 
 | Additional adverse slippage 5 bp on both sides | 0.0005 |
 | Impact 20 bp at full volume, V = 2 each, scaled by √(x/V) = 0.5 | 0.001 |
 
-Together they leave 1.9975. The volume limit admits 25% participation and rejects even a slightly lower ceiling. Volume is fixed in advance. Excess demand fails the run without partial fills. Impact uses one assumed coefficient combining volatility and price response. Slippage is a separate symmetric penalty. Avoid counting spread or impact again in that input. Costs reduce all post-trade assets proportionally using pre-cost orders. This approximation omits any extra trades to fund charges.
+Together they leave 1.9975. The volume limit admits 25% participation and rejects even a slightly lower ceiling. Volume is fixed in advance. In the default runner a trade over the limit fails. The optional partial-fill runner below uses the available capacity. Impact uses one assumed coefficient combining volatility and price response. Slippage is a separate symmetric penalty. Avoid counting spread or impact again in that input. Costs reduce all post-trade assets proportionally using pre-cost orders. This approximation omits any extra trades to fund charges.
 
 To check the limit, move prices from (1, 1) to (1, 4). The holdings are worth 0.5 and 2. Equal targets of 1.25 require orders of +0.75 and −0.75. Each uses exactly 25% of volume 3. Subtracting rounded weights first gives (0.5 − 0.8) × 2.5 = −0.7500000000000001 in binary floating point. This would incorrectly reject the sale. The engine subtracts marked holdings directly from target values.
 
 Now move (3, 3) to (2, 5). The marked amounts are 1/3 and 5/6. Each target is 7/12. Rounding separately makes the purchase 0.25000000000000006 on volume 1. We retain division and multiplication remainders and the rounding residual of total NAV until subtraction. Both orders now have magnitude 0.25. The tests reject the next lower limit and the next higher sale price. Equal target and holding values at the account’s reported precision create no order, including three unchanged one-third weights. The account still uses floating-point prices, weights and balances across closes. These checks give no guarantee of exact rational arithmetic for arbitrary histories.
 
 End the original path at (3, 1) with only the 20 bp spread. Holding leaves 2. A scheduled reset leaves 1.999. Selling everything instead leaves 1.998 in cash. Charging the initial purchases too gives 2 × 0.999² = 1.996002. Costs exhausting the account fail.
+
+## What if only part of the order fits?
+
+Use the optional Rust function `execution::run_with_partial_fills(&market, &plan, &windows)`. Each entry in the `BTreeMap<u32, Liquidity>` supplies one close's volume by stock, participation ceiling and impact coefficient. Set these assumptions before observing that close. A missing date uses the plan's default liquidity. A trade without either source fails. The ordinary `execution::run` keeps its strict rejection policy.
+
+[Boyd et al., §4.5, p. 37](https://web.stanford.edu/~boyd/papers/pdf/cvx_portfolio.pdf#page=40) constrain trades relative to market volume. The common fill rule here is a local assumption. Compute the largest feasible fraction of the requested rebalance, bounded by one and by limit × volume / absolute requested amount on every nonzero leg. Apply it to **both purchases and sales**. Independent clipping can spend money the portfolio never received. Measure orders and volume in units of opening account wealth. Convert external currency volumes first. A zero ceiling cancels every discretionary order. Opening purchases and terminal liquidation must fit in full.
+
+On the original (1,1) → (3,1) → (1,1) path, assume volumes of 1 and 2 and a 25% ceiling. The requested sale and purchase are 0.5 each. Fill 0.25 on each side. Marked balances become 1.25 and 0.75, giving weights 0.625 and 0.375. With no fees the final wealth is 1.25/3 + 0.75 = 7/6. A 20 bp full spread costs 0.0005 on 0.5 gross traded. With the same proportional deduction as the strict account, ending wealth becomes 7/6 × (1 − 0.00025). Recompute nonlinear impact on the fills.
+
+Each `Close` records signed fills in `orders` and cancellations in `unfilled`. Carry the actual balances through subsequent holds, including dividends, splits and proportional fees. A former member can remain until another trade. Targets and caps describe intended holdings. They may be missed while liquidity binds. A later review recomputes orders from the current portfolio. No orders roll forward automatically.
+
+## Dated checks
+
+- [SEC staff, figure 6](https://www.sec.gov/about/corporate-stock-trading-volume-spreads-depth-during-after-nyse-trading-suspension-july-8-2015) reports mean relative quoted spreads for NYSE-listed stocks of 18.3 bp at 11:24 am and 26.9 bp at 11:43 am on 8 July 2015. Use each as a full spread in a separate replay of the same fictional half-filled rebalance. On 0.5 gross, crossing half the spread costs 0.0004575 and 0.0006725 respectively, a difference of 0.000215 in opening wealth. These cross-sectional quotes bracket a suspension. They cannot establish the realized fills of an individual investor.
+- [NVIDIA’s May 2024 release](https://investor.nvidia.com/news/press-release-details/2024/NVIDIA-Announces-Financial-Results-for-First-Quarter-Fiscal-2025/) announced split-adjusted trading from June 10 after a ten-for-one split, plus a $0.01 post-split dividend for holders of record June 11, payable June 28. Use three synthetic closes at $1,000, $100 and $99.99. Apply the split once and then the dividend on the new shares. NAV stays at one. Feeding the adjusted opening quote of $100 into the same rule creates an erroneous tenfold gain. These closes test the units. The simulation still reinvests at the action close and omits settlement delays.
+
+These examples do not estimate a universal spread, slippage, queue priority, impact curve or capacity. Volume is a scenario input. There is no order book, funding sleeve or business-day exchange calendar. See the [review](../reviews/2026-12-18-validation.md) for counterexamples and independent calculations.
 
 ## What if a quote halves?
 

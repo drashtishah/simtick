@@ -79,8 +79,13 @@ fn value_company(
     sector_shock: f64,
     company_shock: f64,
     growth_sensitivity: f64,
-    translation: Option<international::Translation<'_>>,
+    mut translation: Option<international::Translation<'_>>,
 ) -> Result<Stock> {
+    if (frame.carbon_price == 0. || company.tonnes == 0. || company.pass_through == 1.)
+        && let Some(q) = &mut translation
+    {
+        q.cancel_home_fx();
+    }
     // Convert opening-FX amounts once. Carbon charges are already USD.
     let fx = translation.as_ref().map_or(1., |q| q.multiplier);
     let revenue = revenue * fx;
@@ -127,16 +132,32 @@ fn value_company(
             "Reduce extreme inputs or shorten the history",
         ));
     }
+    // Value the business in USD first. Translate all cash amounts using
+    // the same close, leaving local values and USD per tonne unchanged.
+    let base = translation.as_ref().map_or(1., |q| q.base_spot);
+    let in_base = |x: f64| -> Result<f64> {
+        let y = x / base;
+        if base == 1. || x == 0. || y.is_normal() {
+            Ok(y)
+        } else {
+            Err(Error::new(
+                "numeric_range",
+                "base_currency",
+                "Monetary value outside base currency range",
+                "Use less extreme currency quotes",
+            ))
+        }
+    };
     Ok(Stock {
         local: translation.map(|q| q.local(price, revenue)).transpose()?,
         id: company.id.clone(),
         sector: company.sector.clone(),
         shares: company.shares,
-        price,
-        revenue,
-        carbon_cost,
-        earnings,
-        equity_value,
+        price: in_base(price)?,
+        revenue: in_base(revenue)?,
+        carbon_cost: in_base(carbon_cost)?,
+        earnings: in_base(earnings)?,
+        equity_value: in_base(equity_value)?,
         // A boundary touch is not a binding floor. The max above always
         // enforces the minimum price, even within rounding distance.
         floor_applied: equity_value_before_floor < equity_floor

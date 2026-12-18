@@ -158,11 +158,12 @@ pub(super) fn close<'a>(
                 (None, None) => None,
                 (Some(before), Some(after)) if before.currency == after.currency => {
                     let spot = |f: &Frame| {
-                        f.world
-                            .as_ref()?
-                            .currencies
-                            .get(&after.currency)
-                            .map(|q| q.usd_per_unit)
+                        let world = f.world.as_ref()?;
+                        let quotes = &world.currencies;
+                        let home = quotes.get(&after.currency)?.usd_per_unit;
+                        let base = quotes.get(&world.base_currency)?.usd_per_unit;
+                        (home.is_normal() && home > 0. && base.is_normal() && base > 0.)
+                            .then_some(home / base)
                     };
                     let local = after.price / before.price - 1.;
                     let fx = spot(frame).ok_or_else(invalid)?
@@ -170,7 +171,7 @@ pub(super) fn close<'a>(
                         - 1.;
                     // An unheld stock can have an unrepresentable return.
                     let interaction = local * fx;
-                    // Finite large offsetting components can erase a small USD gain.
+                    // Finite large offsetting components can erase a small gain.
                     let residual = local + fx + interaction - price_return;
                     (residual.is_finite() && residual.abs() <= 1e-12 * price_return.abs().max(1.))
                         .then(|| CurrencyBreakdown {
@@ -185,7 +186,7 @@ pub(super) fn close<'a>(
                 stock.id.as_str(),
                 Contribution {
                     currency_warning: (stock.local.is_some() && currency_breakdown.is_none())
-                        .then_some("Cannot reconcile the local and FX components at USD return precision. Use the USD price return."),
+                        .then_some("Cannot reconcile the local and FX components at account precision. Use the price return in the account currency."),
                     currency_breakdown,
                     opening_price: previous_stock.price,
                     opening_weight,

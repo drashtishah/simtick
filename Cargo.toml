@@ -1,6 +1,6 @@
 [package]
 name = "simtick"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2024"
 description = "Reproducible portfolio experiments in fictional markets"
 repository = "https://github.com/drashtishah/simtick"

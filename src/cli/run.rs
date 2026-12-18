@@ -185,7 +185,13 @@ fn execute(mut archive: Archive<'_>, plan: &Plan, design: &Design) -> Result<Run
         .take(8)
         .map(|(&seed, &delta)| SeedDelta { seed, delta })
         .collect();
-    let deterministic = plan.scenario.all_noise_zero();
+    // A USD charge in the alternative can create exchange-rate exposure
+    // even if every control holding reports in the account currency.
+    let deterministic = plan.scenario.all_noise_zero()
+        && design
+            .alternative
+            .as_ref()
+            .is_none_or(|s| s.all_noise_zero());
     let precision = if deterministic
         && matches!(
             plan.scenario.generation,

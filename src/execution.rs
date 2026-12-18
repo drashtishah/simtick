@@ -44,7 +44,7 @@ pub struct Action {
 pub struct Liquidity {
     /// Assumed volume per trading window, in opening NAV units by stock.
     pub volume: BTreeMap<String, f64>,
-    /// Reject the run if any trade exceeds this fraction of volume.
+    /// Participation ceiling. The default runner rejects excess orders.
     pub limit: Option<f64>,
     /// Cost per side at 100% participation, scaled by square root of participation.
     pub impact: BasisPoints,
@@ -85,11 +85,13 @@ pub struct Close {
     pub pre_nav: Nav,
     /// Signed orders in opening NAV units before costs. Empty on holds and endowment.
     pub orders: BTreeMap<String, f64>,
+    /// Signed remainder cancelled at this close. No automatic resubmission.
+    pub unfilled: BTreeMap<String, f64>,
     pub spread: TradingCost,
     pub slippage: TradingCost,
     pub impact: TradingCost,
     pub nav: Nav,
-    /// Includes zero weights for nonmembers. All zero after liquidation.
+    /// Incomplete exits may retain former members. All zero after liquidation.
     pub weights: BTreeMap<String, PortfolioWeight>,
 }
 
@@ -106,7 +108,11 @@ fn positive(x: f64) -> bool {
     x > 0. && x.is_normal()
 }
 
-fn validate(market: &Market, plan: &Plan) -> Result<()> {
+fn validate(
+    market: &Market,
+    plan: &Plan,
+    windows: Option<&BTreeMap<u32, Liquidity>>,
+) -> Result<()> {
     backtest::check_market(market)?;
     let ids: BTreeSet<_> = market.frames[0].stocks.iter().map(|s| &s.id).collect();
     let last = market.frames.last().unwrap().month;
@@ -150,26 +156,30 @@ fn validate(market: &Market, plan: &Plan) -> Result<()> {
             return Err(invalid("actions", "Invalid corporate action"));
         }
     }
-    if let Some(l) = &plan.liquidity
-        && (l.volume.len() != ids.len()
+    if windows.is_some_and(|w| w.keys().any(|m| *m > last)) {
+        return Err(invalid("liquidity", "Liquidity window outside the history"));
+    }
+    for l in plan
+        .liquidity
+        .iter()
+        .chain(windows.into_iter().flat_map(|w| w.values()))
+    {
+        if l.volume.len() != ids.len()
             || l.volume
                 .iter()
                 .any(|(id, &v)| !ids.contains(id) || !positive(v))
-            || l.limit.is_some_and(|p| !(0.0..=1.).contains(&p)))
-    {
-        return Err(invalid(
-            "liquidity",
-            "Supply positive volume per stock and a participation fraction in [0,1]",
-        ));
+            || l.limit.is_some_and(|p| !(0.0..=1.).contains(&p))
+        {
+            return Err(invalid(
+                "liquidity",
+                "Supply positive volume per stock and a participation fraction in [0,1]",
+            ));
+        }
+        if !(0.0..10000.).contains(&l.impact.value()) {
+            return Err(invalid("rates", "Use basis points in [0,10000)"));
+        }
     }
-    for rate in [
-        plan.spread,
-        plan.slippage,
-        plan.liquidity.as_ref().map(|l| l.impact),
-    ]
-    .into_iter()
-    .flatten()
-    {
+    for rate in [plan.spread, plan.slippage].into_iter().flatten() {
         if !(0.0..10000.).contains(&rate.value()) {
             return Err(invalid("rates", "Use basis points in [0,10000)"));
         }
@@ -264,7 +274,7 @@ struct Amount {
 }
 
 impl Amount {
-    fn mark(payout: f64, price: f64, weight: f64, nav: f64) -> Self {
+    fn ratio(payout: f64, price: f64) -> Self {
         let growth = payout / price;
         // Fused multiply-add recovers the rounding error of the division.
         let remainder = (-growth).mul_add(price, payout) / price;
@@ -272,8 +282,6 @@ impl Amount {
             value: growth,
             residual: remainder,
         }
-        .scale(weight)
-        .scale(nav)
     }
 
     fn scale(self, factor: f64) -> Self {
@@ -291,6 +299,7 @@ fn drift(
     market: &Market,
     plan: &Plan,
     prior: &Close,
+    balances: Option<&BTreeMap<String, f64>>,
 ) -> Result<(Amount, BTreeMap<String, Amount>)> {
     let month = prior.month + 1;
     let mut values = BTreeMap::new();
@@ -310,12 +319,11 @@ fn drift(
                     split: 1.,
                     dividend: 0.,
                 });
-            value = Amount::mark(
-                new.price * a.split + a.dividend,
-                old.price,
-                weight,
-                prior.nav.value(),
-            );
+            let ratio = Amount::ratio(new.price * a.split + a.dividend, old.price);
+            value = match balances {
+                Some(held) => ratio.scale(held[&new.id]),
+                None => ratio.scale(weight).scale(prior.nav.value()),
+            };
             if !positive(value.value) || !value.residual.is_finite() {
                 return Err(invalid(
                     "drift",
@@ -340,16 +348,91 @@ fn drift(
     ))
 }
 
-fn charge(plan: &Plan, row: &mut Close) -> Result<()> {
+// Scale buys and sells together to keep a fully invested account self-financing.
+// Independent per-stock clipping would implicitly inject or withdraw cash.
+fn partial_rebalance(row: &mut Close, l: &Liquidity) -> Result<()> {
+    let Some(limit) = l.limit else { return Ok(()) };
+    let mut fraction = 1.0_f64;
+    for (id, x) in &row.orders {
+        let volume = l.volume[id];
+        if limit == 0. {
+            fraction = 0.;
+            break;
+        }
+        if x.abs() / volume > limit {
+            let capacity = limit * volume;
+            if !positive(capacity) {
+                return Err(invalid(
+                    "liquidity",
+                    "Capacity below representable order size",
+                ));
+            }
+            let mut cap = (capacity / x.abs()).min(1.);
+            // The ratio is rounded. Ensure the filled order passes the
+            // same participation test as an ordinary order at the boundary.
+            for _ in 0..4 {
+                if (x.abs() * cap) / volume <= limit {
+                    break;
+                }
+                cap = cap.next_down();
+            }
+            if !positive(cap) || (x.abs() * cap) / volume > limit {
+                return Err(invalid(
+                    "liquidity",
+                    "Cannot resolve a positive fill at this scale",
+                ));
+            }
+            fraction = fraction.min(cap);
+        }
+    }
+    if fraction == 1. {
+        return Ok(());
+    }
+    for (id, x) in &mut row.orders {
+        let filled = *x * fraction;
+        if fraction > 0. && !filled.is_normal() {
+            return Err(invalid("orders", "Partial fill outside numeric range"));
+        }
+        row.unfilled.insert(id.clone(), *x - filled);
+        *x = filled;
+    }
+    row.orders.retain(|_, x| *x != 0.);
+    Ok(())
+}
+
+// Carry filled amounts through subsequent holds. Reconstructing them from
+// a rounded portfolio weight can falsely fail an exact volume limit.
+fn carry_fills(
+    row: &mut Close,
+    marked: &BTreeMap<String, Amount>,
+) -> Result<BTreeMap<String, f64>> {
+    let mut held = BTreeMap::new();
+    let after_cost = row.nav.value() / row.pre_nav.value();
+    for (id, weight) in &mut row.weights {
+        let prior = marked[id];
+        let fill = row.orders.get(id).copied().unwrap_or(0.);
+        let amount = sum([prior.value, prior.residual, fill]);
+        let share = amount / row.pre_nav.value();
+        let balance = amount * after_cost;
+        if (prior.value > 0. || fill != 0.) && (!positive(share) || !positive(balance)) {
+            return Err(invalid("orders", "Partial holding outside numeric range"));
+        }
+        *weight = PortfolioWeight::new(share);
+        held.insert(id.clone(), balance);
+    }
+    Ok(held)
+}
+
+fn charge(plan: &Plan, row: &mut Close, liquidity: Option<&Liquidity>) -> Result<()> {
     let gross = sum(row.orders.values().map(|x| x.abs()));
     let linear = |rate: Option<BasisPoints>| gross * (rate.map_or(0., BasisPoints::value) / 10000.);
     row.spread = TradingCost::new(linear(plan.spread) / 2.);
     row.slippage = TradingCost::new(linear(plan.slippage));
-    if let Some(l) = &plan.liquidity {
+    if let Some(l) = liquidity {
         let mut impact = Vec::new();
         for (id, x) in &row.orders {
             let p = x.abs() / l.volume[id];
-            if !p.is_finite() || l.limit.is_some_and(|limit| p > limit) {
+            if !p.is_finite() || l.limit.is_some_and(|limit| limit == 0. || p > limit) {
                 return Err(invalid(
                     "liquidity",
                     format!(
@@ -376,8 +459,28 @@ fn charge(plan: &Plan, row: &mut Close) -> Result<()> {
 /// Compare final NAV to **one**, including any opening charges. Fees reduce the
 /// whole post-trade account proportionally, using pre-fee order sizes.
 pub fn run(market: &Market, plan: &Plan) -> Result<Vec<Close>> {
-    validate(market, plan)?;
+    simulate(market, plan, None)
+}
+
+/// Fill one common fraction of a rebalance and cancel its remainder.
+/// Each dated volume schedule overrides the plan default for one close only.
+/// Opening purchases and final liquidation must still be executable in full.
+pub fn run_with_partial_fills(
+    market: &Market,
+    plan: &Plan,
+    windows: &BTreeMap<u32, Liquidity>,
+) -> Result<Vec<Close>> {
+    simulate(market, plan, Some(windows))
+}
+
+fn simulate(
+    market: &Market,
+    plan: &Plan,
+    windows: Option<&BTreeMap<u32, Liquidity>>,
+) -> Result<Vec<Close>> {
+    validate(market, plan, windows)?;
     let mut rows = Vec::new();
+    let mut balances = None;
     for frame in &market.frames {
         let month = frame.month;
         let last = month as usize + 1 == market.frames.len();
@@ -389,7 +492,7 @@ pub fn run(market: &Market, plan: &Plan) -> Result<Vec<Close>> {
                 },
                 BTreeMap::new(),
             ),
-            Some(prior) => drift(market, plan, prior)?,
+            Some(prior) => drift(market, plan, prior, balances.as_ref())?,
         };
         let pre_nav = Nav::new(total.value);
         let scheduled =
@@ -441,13 +544,34 @@ pub fn run(market: &Market, plan: &Plan) -> Result<Vec<Close>> {
             signal,
             pre_nav,
             orders,
+            unfilled: BTreeMap::new(),
             spread: TradingCost::new(0.),
             slippage: TradingCost::new(0.),
             impact: TradingCost::new(0.),
             nav: pre_nav,
             weights,
         };
-        charge(plan, &mut row)?;
+        let liquidity = windows
+            .and_then(|w| w.get(&month))
+            .or(plan.liquidity.as_ref());
+        if windows.is_some() && !row.orders.is_empty() {
+            let l = liquidity.ok_or_else(|| {
+                invalid(
+                    "liquidity",
+                    "Supply a window or default volume for every trading close",
+                )
+            })?;
+            if month > 0 && !sell {
+                partial_rebalance(&mut row, l)?;
+            }
+        }
+        charge(plan, &mut row, liquidity)?;
+        balances =
+            if !row.unfilled.is_empty() || (balances.is_some() && row.orders.is_empty() && !sell) {
+                Some(carry_fills(&mut row, &marked)?)
+            } else {
+                None
+            };
         rows.push(row);
     }
     Ok(rows)

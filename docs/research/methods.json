@@ -20,7 +20,7 @@
     "verdict": "Keep the reproducible teaching control",
     "limit": "No probability or fitted damage severity",
     "review": "docs/reviews/2026-12-18-perspectives.md",
-    "digest": "49551cdb57229c7babed8fc12bf29178ade5e9fb96099d67aa088771d11861da"
+    "digest": "8a735346d130ddcd5af61835df6c740d0a83b3da8873d29a4148fcfa942747ba"
   },
   {
     "id": "noise",
@@ -42,7 +42,7 @@
     "verdict": "Keep separate floor and persistence checks",
     "limit": "12 histories cannot establish long memory",
     "review": "docs/reviews/2026-12-18-improvements.md",
-    "digest": "17335cb1a1949c9a8dba13733f2cb52656cefecc6aabc63a2d790c2a4294e2b1"
+    "digest": "40eb6c4c061efc42d3fd6708270434984b9165bb46a69810b8422296888f4109"
   },
   {
     "id": "exposures",
@@ -64,7 +64,7 @@
     "verdict": "Use as a matched diagnostic",
     "limit": "Hypothetical sensitivities",
     "review": "docs/reviews/2026-12-18-improvements.md",
-    "digest": "ae9ed5aa5c4d1c58eed9a82fc0c651519239c15a5e35371ec33a97e84a2301b8"
+    "digest": "ea0f7c6bc10686395b88ae698f59884d2713c41fece74b7a4d9fba677cfd6650"
   },
   {
     "id": "india",
@@ -105,7 +105,7 @@
     "verdict": "Keep optional price diagnostic",
     "limit": "No estimated pricing kernel",
     "review": "docs/reviews/2026-12-18-methods.md",
-    "digest": "fddd279e3f926b56d13badb6244f8350bf542d4a0ec455f007188f2a07a96cc6"
+    "digest": "ef22b88f3e997d6a33d3c7040d4fb94d9fa0715660456eaa01c8df46b1d76461"
   },
   {
     "id": "exit",
@@ -288,9 +288,9 @@
       "tests/execution.rs"
     ],
     "verdict": "Accept the exact boundary",
-    "limit": "No partial fills",
+    "limit": "Strict default runner rejects excess participation. Optional partial fills have a separate review",
     "review": "docs/reviews/2026-12-18-methods.md",
-    "digest": "3fa1e52c3c8aea6015a8505698fb853b1e874db724ca0881871664ae88abb2b0"
+    "digest": "946c0c57776791e9a24c11c0512e8d025b701389aa5b4ce2a5c6ba72f7478a2f"
   },
   {
     "id": "reports",
@@ -311,7 +311,7 @@
     "verdict": "Use dated observations in research portfolios",
     "limit": "No daily timestamp or revision handling",
     "review": "docs/reviews/2026-12-18-methods.md",
-    "digest": "9eb62e23494dcd31105b16e94fc2582b6c15198e55ba5d2ae4967e655785b0d0"
+    "digest": "4d3d74219407e75608dbfb92cb43f2eb2b82904fd22b5e47a8689b05efb79ec2"
   },
   {
     "id": "index_groups",
@@ -332,7 +332,7 @@
     "verdict": "Keep the published ceiling example and fictional groups distinct",
     "limit": "No historical constituent replication",
     "review": "docs/reviews/2026-12-18-methods.md",
-    "digest": "df3e91cc76a456addd129bd026393ab5cde28e006db1075c6e6f58e13be10f77"
+    "digest": "3de04a9f5b1ba1cc5b34b0809ad1cb348d9d2ce587f24fb3f6aa0b497a632c17"
   },
   {
     "id": "actions",
@@ -350,9 +350,9 @@
       "tests/execution.rs"
     ],
     "verdict": "Account for each action once",
-    "limit": "Monthly conventions only",
+    "limit": "Fixed event closes and immediate reinvestment only. Dated split and dividend inputs use synthetic prices",
     "review": "docs/reviews/2026-12-18-methods.md",
-    "digest": "787a60a20c505e2234d811c4b8593ca419dd898c94b414ba9131e4d7cc5a546f"
+    "digest": "2d8ca4c9c407126edc221c7a7cce4c0aeffc5c3ab6bbd7c9f2d88d1c86e44c40"
   },
   {
     "id": "precision",
@@ -376,7 +376,7 @@
     "verdict": "Require a paired uncertainty check",
     "limit": "Does not cover model error",
     "review": "docs/reviews/2026-12-18-improvements.md",
-    "digest": "e069b22f57d31657def1c3313b16ecab3a4f81ec2e4a48962ee0813edfd11c74"
+    "digest": "309f259341fc10b229de20ea5f8309982aeaf2dfb61d5c91311468474da9a815"
   },
   {
     "id": "attribution",
@@ -398,7 +398,7 @@
     "verdict": "Use only verifiable reproducible studies",
     "limit": "Comparison by itself cannot establish causality",
     "review": "docs/reviews/2026-12-18-methods.md",
-    "digest": "307398ea8e590900216003deb18ef14033fd385b2724b439c59a528ddb03ae3d"
+    "digest": "3e96c377e82966d4d07f9843217f841ed42512298b0dc2e4303835e653fbfc98"
   },
   {
     "id": "fees",
@@ -462,7 +462,7 @@
     "verdict": "Keep original evidence untouched",
     "limit": "No claim of cross-platform identity",
     "review": "docs/reviews/2026-12-18-methods.md",
-    "digest": "0695c836eaa66283826d6a31076ef043a85c97f2839c99bebb4b55a61d9a8442"
+    "digest": "2511738fa949bdecf34bf9a3c4bf17d520f00628e79f3390e451ed216d76702d"
   },
   {
     "id": "gdp_calibration",
@@ -492,7 +492,7 @@
     "verdict": "Keep a pinned, optional calibration for one market per scenario",
     "limit": "Aggregate GDP is a proxy. No estimate of the joint distribution of economies or individual stock returns",
     "review": "docs/reviews/2026-12-18-worldwide.md",
-    "digest": "42d79d323037546c47cf4591077648ac43f0e78132b4eecc8290b69839874635"
+    "digest": "fde20e5aabe2f55e95fe0db500a4236c58940e06340bc2d3cc74941ac14e58bc"
   },
   {
     "id": "sales_stress",
@@ -519,7 +519,7 @@
     "verdict": "Keep the explicit relative loss and verify the compounded multiplier",
     "limit": "A chosen scenario has no estimated frequency. Prices can respond differently",
     "review": "docs/reviews/2026-12-18-worldwide.md",
-    "digest": "742b22f55b76aac1b9fe5f8e38b1cee66433b54e6a294d4e0cdeaa44743526a4"
+    "digest": "0670d6e57f2bebcf71c5fc00af5747428de528fc11e68659ef5a9a200c34a9cd"
   },
   {
     "id": "euro_sales",
@@ -588,7 +588,7 @@
     "verdict": "Accept for controlled joint simulations",
     "limit": "Neither regional dependence nor betas are inferred. Annual dispersion cannot establish monthly dynamics",
     "review": "docs/reviews/2026-12-18-international.md",
-    "digest": "6dcca0387130cdfb2ae3cd9fd3557c6f03a80d9154f3971c305c74b62c7e74b7"
+    "digest": "575562c3f424eccf87c3bd41d608001be39c3e9a6f2a5ea9d4bbb8ebad0f3518"
   },
   {
     "id": "fx_translation",
@@ -618,9 +618,9 @@
       "tests/international.rs"
     ],
     "verdict": "Accept USD accounting and display the return split only when it reconciles",
-    "limit": "Unhedged USD only. Invented FX process and no cross-border frictions or local calendars",
+    "limit": "USD example uses illustrative FX dynamics. Other reporting units have a separate review",
     "review": "docs/reviews/2026-12-18-international.md",
-    "digest": "9268033177c5cee884b477226cb6e54a562525e78ea47623644bfd7b26b4a8ee"
+    "digest": "fd2e2250ea78838c976c67e96f89b3bf12dd094ad157fa1c381d62acc2ecb709"
   },
   {
     "id": "dated_sales",
@@ -687,6 +687,84 @@
     "verdict": "Paired SE met 5 bp. The observed −5.7151 bp change missed the −10 bp criterion",
     "limit": "Later monthly shock SDs are smaller. The difference cannot isolate persistence alone",
     "review": "docs/reviews/2026-12-18-validation.md",
-    "digest": "a203f66b15c88cc543d4d939946eb6b9c2a4764fc1bdd33899a679ea5b800704"
+    "digest": "b65c51a7f4af308aa9c6c4047ff53ef5461640a707ba58ceecaf17ec2f7d8efa"
+  },
+  {
+    "id": "regional_factor",
+    "question": "Can a shared regional innovation change dependence while preserving unit variance?",
+    "note": "docs/research/regional.md",
+    "source": "Kose, Otrok and Whiteman (2003), p. 1216",
+    "units": "Standard normal monthly innovations and dimensionless correlations",
+    "assumption": "Add a keyed independent regional factor with a direct signed loading. Subtract its variance from private risk",
+    "control": "Fixed global draw with a separate-group null, reversed signs and a zero-loading control",
+    "expected": "Two global loadings of 0.50 and regional loadings of 0.60 imply correlation 0.61, falling to 0.25 in separate groups",
+    "adverse": "Reject squared norm over one. At 0.96 and 0.28 the private term must vanish",
+    "check": "tests/regional.rs#regional_covariance_is_added_only_within_a_group",
+    "files": [
+      "src/cli/examples.rs",
+      "src/cli/modes.rs",
+      "src/generator/draws.rs",
+      "src/generator/international.rs",
+      "src/generator/mod.rs",
+      "src/scenario/international.rs",
+      "src/scenario/mod.rs",
+      "tests/regional.rs"
+    ],
+    "verdict": "Accept as a sensitivity model. The historical European comparison gives mixed evidence",
+    "limit": "One optional region per series and independent months. Loadings are hypothetical",
+    "review": "docs/reviews/2026-12-18-validation.md",
+    "digest": "32bf6119f88a8da7e0e65ae28f183c1d2ba33175d67e7a7ddd8dc59cdfdc75eb"
+  },
+  {
+    "id": "account_currency",
+    "question": "Does changing the account unit preserve local values and translate the unhedged portfolio once?",
+    "note": "docs/research/regional.md",
+    "source": "Bloomberg, p. 72, equations 2–4",
+    "units": "USD per unit, stock amounts in the base currency, normalized NAV and fractional returns",
+    "assumption": "Retain dollar charges and use same-close home and account quotes",
+    "control": "Recompute the same two strategy paths in USD and EUR before and after fees",
+    "expected": "A flat USD share loses 1/11 in EUR when USD per EUR rises 10%. A flat euro share earns 0% in EUR",
+    "adverse": "A variant-only USD charge can expose a home investor to FX. A round trip with no retained charge must cancel",
+    "check": "tests/regional.rs#rebase_preserves_local_prices_and_relative_nav",
+    "files": [
+      "src/cli/archive.rs",
+      "src/cli/examples.rs",
+      "src/cli/guidance.rs",
+      "src/cli/inspect.rs",
+      "src/cli/modes.rs",
+      "src/cli/run.rs",
+      "src/generator/draws.rs",
+      "src/generator/international.rs",
+      "src/generator/mod.rs",
+      "src/scenario/international.rs",
+      "src/scenario/mod.rs",
+      "tests/regional.rs"
+    ],
+    "verdict": "Accept declared base currencies and reconcile NAV at each close for proportional strategies",
+    "limit": "Absolute custom thresholds require unit changes. No currency hedges, taxes or fixed remittance fees",
+    "review": "docs/reviews/2026-12-18-validation.md",
+    "digest": "a16c8bd5ee09d6deed5889abdd19ba916cd2253e0884e6e31f40ac84ff812a52"
+  },
+  {
+    "id": "partial_fills",
+    "question": "Can a fully invested account respect a binding participation ceiling without borrowing?",
+    "note": "docs/research/execution.md",
+    "source": "Boyd et al., §4.5, p. 37",
+    "units": "Signed opening NAV units per close and full spread in basis points",
+    "assumption": "Execute a common feasible fraction across all legs and cancel the remainder. Charge fills only",
+    "control": "Strict runner, zero ceiling and nonbinding volume on fixed price paths",
+    "expected": "Orders of ±0.50 at volumes 1 and 2 and 25% ceiling fill ±0.25. A 20 bp full spread costs 0.0005 opening NAV",
+    "adverse": "Partial balances must survive holds and exact-limit liquidation. A lower limit must fail. Reject infeasible initial purchases",
+    "check": "tests/execution.rs#partial_basket_fills_share_a_budget_and_pay_only_for_trades",
+    "files": [
+      "src/backtest/schedule.rs",
+      "src/execution.rs",
+      "src/numeric.rs",
+      "tests/execution.rs"
+    ],
+    "verdict": "Accept the optional research runner with per-close liquidity. Keep ordinary rejection as default",
+    "limit": "Volumes are assumed, fee funding is proportional and residual orders expire. Target caps may be missed",
+    "review": "docs/reviews/2026-12-18-validation.md",
+    "digest": "e90921edf64c8e3a500270530fb1e78ea407c20f630027fb53d838dfc5da1bc7"
   }
 ]

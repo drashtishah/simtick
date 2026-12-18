@@ -394,6 +394,7 @@ fn every_complete_economy_can_share_one_sales_mix() {
         .into_iter()
         .filter(|r| r.available && r.region.is_some())
         .map(|r| Country {
+            regional: None,
             profile: Profile::load(r.code).unwrap(),
             // A synthetic reporting convention for testing coverage.
             currency: match r.code {
