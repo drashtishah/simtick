@@ -1,5 +1,16 @@
 # Check the saved numbers independently
 
+## Check the dated observations and paired experiment
+
+```sh
+python3 verification/dated_sales.py
+python3 verification/dependence.py
+cargo test --locked --test regional --test execution --test persistence
+cargo run --locked --release --example persistence
+```
+
+The [sales](../docs/research/dated-sales.md) and [dependence](../docs/research/dependence.md) checks read local observations. The [persistence experiment](../docs/research/persistence.md) uses exactly 3,600 Rust integer seeds and prints a summary without changing any saved studies. Repeating it adds no observations.
+
 ## Which month may supply the signal?
 
 The [Kani harness](schedule.rs) imports the production [calendar helper](../src/backtest/schedule.rs). After [installing Kani](https://model-checking.github.io/kani/install-guide.html), run `kani verification/schedule.rs`. The CI job uses version 0.68.0.

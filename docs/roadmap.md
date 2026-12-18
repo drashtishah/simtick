@@ -11,12 +11,19 @@ Ordered from the [scenario evidence review](reviews/2026-12-18-scenarios.md) and
 - [x] Compare [industry production with sales](research/euro-sales.md) in eight European economies and [GDP with real sector value added](research/sector-output.md) in 173 complete economies. Same-quarter production passed the retrospective threshold. Lagging it changed the result. Fitted GDP slopes missed both criteria.
 - [x] Generate [joint country and currency paths](research/international.md) with explicit sales exposures, one USD account and an inspectable return split. See the [protocol and independent review](reviews/2026-12-18-international.md). Correlations and FX parameters remain hypothetical.
 
+## Independent validation and market mechanics in 0.9.0
+
+- [x] Compare advance and third GDP estimates with lagged [US wireless sales](research/dated-sales.md) at dated cutoffs. Prior firm growth was closer in all four cases. The later CPI extract and two-quarter sample limit the finding.
+- [x] Measure [annual country and monthly FX correlations](research/dependence.md) separately and check stress windows. Offer [regional innovations and other account currencies](research/regional.md) as optional scenarios. The second factor passed the euro–pound screen and failed the German–French screen.
+- [x] Run [3,600 fresh pairs](research/persistence.md) at matched cumulative log variance and expected sales. The cap advantage fell 5.715 bp, short of the 10 bp decline threshold. Later monthly risks also changed.
+- [x] Support [partial rebalances](research/execution.md#what-if-only-part-of-the-order-fits) in the research account. Check amounts across holds, cancellation, fees, SEC spread observations and a dated split and dividend. See [independent checks](reviews/2026-12-18-validation.md).
+
 ## Open research and engineering priorities
 
-1. **Test sales with independent releases.** Collect dated firm revenue and prices outside the source production indices, including at least one region beyond Europe. Freeze the next sample, release cutoffs, controls and minimum gain before scoring. Compare initial and revised releases. Keep the [India pilot](research/india-sales.md) and 2021–24 holdouts closed to further model selection. Separately compare the assumed country and FX correlations with independent data, including stress periods and alternative regional factors.
-2. **Isolate persistence.** The [selected cap](research/selection.md) missed the predeclared 100 bp hurdle under both generators. Quarterly shocks also changed annual variance and mean sales. Design a separate variance-matched challenge and plan its precision independently. Preserve the original 256 histories and their result.
+1. **Expand independent sales evidence.** Obtain original price releases and firm reports for additional industries and regions. Freeze a fresh panel and compare initial releases with revisions. Separate operations, inflation and currency. Keep earlier holdouts closed to parameter selection.
+2. **Separate common currency and timing effects.** Compare the factor settings on a fresh window using a second quote currency to check shared dollar exposure. For persistence, add a timing control with identical quarterly endpoints. State which monthly risks and correlations are allowed to change.
 3. **Estimate the assumptions that matter.** Validate factor exposures, recovery, emissions, damage, supplier and demand parameters against independent observations before using them beyond sensitivity checks. A single conditional path gives no probability. Include more than one direction and check plausibility before interpreting reverse stress.
-4. **Check operational realism.** Validate corporate actions, membership, business-day notice, volume, partial fills and cost inputs with dated examples before interpreting a live index or trading result. The research modules use fractional holdings and monthly closes.
+4. **Check operational realism.** Compare dated exchange calendars, membership and notice dates with official examples. Test trade-size impact and fills against independent transaction records across liquidity levels. The SEC quote example alone cannot calibrate execution costs.
 5. **Protect the evidence.** Extend reuse checks across projects and standalone runs. Preserve a trusted digest and compare performance and memory for larger attribution reports. See the maintenance queue below.
 
 ## Completed priority 1 · Assumptions most likely to reverse a finding

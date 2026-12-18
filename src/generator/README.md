@@ -8,6 +8,8 @@
 
 In [international mode](../../docs/research/international.md), weighted country log growth replaces the common trend and market shock. Keep sales at opening exchange rates between months. At each close translate sales and the floor to USD before valuation. A dedicated [path generator](international.rs) adds stream domains 3 for the global innovation, 4 for economy codes and 5 for currencies. `Frame.world` and `Stock.local` are optional and omitted in existing modes. Rust callers constructing either struct directly should supply `None` or use `..Default::default()` for missing fields.
 
+[Regional paths](../../docs/research/regional.md) add stream domain 6 keyed by group. The account unit defaults to USD. With another unit, convert the stock amounts and price using that close’s USD per account unit. A retained carbon charge uses the original USD per tonne even when the investor and firm share a currency.
+
 [Draw streams](draws.rs) separate random generation from financial calculations. SHA-256 hashes the little-endian u64 seed, one domain byte (0 market, 1 sector, 2 company) and the UTF-8 key (empty, sector name or company ID). Each resulting ChaCha8 stream supplies one standard normal per month, scaled by the corresponding noise input. The frame stores the scaled draws. Reordering firms or changing a policy leaves surviving streams aligned. For reproducibility retain actual histories alongside inputs, seed and software versions.
 
 The model omits dividends, debt, changes in investor sentiment and clustered volatility. Synthetic frequencies reflect the chosen assumptions. [Market tests](../../tests/market.rs) check arithmetic, paired histories and the expected covariance of shared shocks.

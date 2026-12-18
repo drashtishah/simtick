@@ -39,6 +39,12 @@ For a [multi-country portfolio](docs/research/international.md), try four fictio
 ./target/release/simtick example international | ./target/release/simtick run -
 ```
 
+Use [regional shocks and other account currencies](docs/research/regional.md) to give related markets a common shock and see the result in EUR or another declared currency. Use the [partial-fill research account](docs/research/execution.md#what-if-only-part-of-the-order-fits) to test volume constraints in Rust.
+
+```sh
+./target/release/simtick example regional | ./target/release/simtick run -
+```
+
 [Getting started](docs/guide.md) · [Agent workflow](src/cli/README.md) · [Model assumptions](docs/research/README.md)
 
 Before changing an economic or statistical rule, follow the [method review](docs/research/method-review.md). See [current priorities and results](docs/roadmap.md) for the experiments and their limits.

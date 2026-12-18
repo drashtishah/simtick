@@ -38,6 +38,7 @@ The [worldwide walkthrough](research/worldwide.md) includes a matched example an
 | `simtick example cap --mode calibrated --economy JPN` | Japan's GDP growth sets two common inputs. Firm data and individual paths remain fictional. |
 | `simtick example cap --mode stress --economy JPN --phase 2 --loss-pct 25` | The same calibration plus a 25% sales shortfall relative to the matched unstressed path by the end of phase 2 |
 | `simtick example international` | Four fictional companies, three economies and one unhedged USD portfolio with shared country and currency shocks |
+| `simtick example regional` | Five economies, a shared European innovation and a EUR account. [Change one input at a time](research/regional.md). |
 
 The commands print plans. Pipe one to `simtick validate -` or `simtick run -`. Omit the economy in stress mode to keep the original fictional trends as the baseline. The [sector example](research/sector-sensitivity.md) requires fictional mode because it prescribes industry growth directly.
 
