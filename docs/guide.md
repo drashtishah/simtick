@@ -2,6 +2,8 @@
 
 [Back to Simtick](../README.md)
 
+See the [prioritised improvement queue](roadmap.md) for current checks and research questions.
+
 ## Run your first experiment
 
 Install [rustup](https://rustup.rs/) and run these commands from the project root. [The toolchain file](../rust-toolchain.toml) selects the same Rust version here and on GitHub. Setup downloads the compiler and dependencies as needed. Simulations and reviews run locally.
