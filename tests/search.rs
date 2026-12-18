@@ -473,3 +473,34 @@ fn fee_sign_on_zero_cannot_create_another_candidate() {
         "Duplicate candidate"
     );
 }
+
+#[test]
+fn a_fee_search_cannot_choose_a_winner_below_numeric_resolution() {
+    let tmp = tempdir().unwrap();
+    let p = tmp.path();
+    let mut design = cli(p, &["search", "--example"], true);
+    let plan = &mut design["plan"];
+    plan["seeds"] = json!([7]);
+    plan["primary"] = json!("fees");
+    plan["scenario"]["phases"] =
+        json!([{"name":"rally","months":1,"monthly_growth":1e20,"carbon_price":0}]);
+    plan["control"] = json!({"weighting":"equal","cost_bps":0.});
+    plan["comparison"] = json!({"kind":"rule","field":"cost_bps","variant":{"weighting":"equal","cost_bps":102.0_f64.next_up()}});
+    design["holdout_count"] = json!(1);
+    design["prefer"] = json!("lower");
+    design["additional_variants"] = json!([{"weighting":"equal","cost_bps":102.}]);
+    declare(p, &design);
+    let error = cli(p, &["search", "design.json"], false);
+    assert_eq!(error["error"]["code"], "analysis_precision");
+    assert!(
+        error["error"]["field"]
+            .as_str()
+            .unwrap()
+            .ends_with(".discovery")
+    );
+    // The same extreme scale still permits well-separated fees.
+    design["additional_variants"][0]["cost_bps"] = json!(101.);
+    declare(p, &design);
+    let resolved = cli(p, &["search", "design.json"], true);
+    assert_eq!(resolved["result"]["selected_index"], 1);
+}

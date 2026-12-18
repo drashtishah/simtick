@@ -74,7 +74,7 @@ pub(super) fn reproduce(project: &Path, from: &Path, source_id: &RunId) -> Resul
     let (plan, original) = archive::verify(&source, source_id)?;
     run::load_summary(&source, source_id, &plan)?;
     let destination = super::destination::resolve(project)?;
-    let (summary, record) = run::publish(&destination, plan, |dir, id| {
+    let (summary, (record, warning)) = run::publish(&destination, plan, |dir, id| {
         let (comparison, manifest) = compare::compare_runs(&source, source_id, dir, id)?;
         if !comparison.same_plan || manifest_digest(&source)? != digest {
             return Err(Error::new(
@@ -105,10 +105,13 @@ pub(super) fn reproduce(project: &Path, from: &Path, source_id: &RunId) -> Resul
         child.record(FILE, &record)?;
         child.finish()?;
         archive::verify(dir, id)?;
-        Ok(record)
+        Ok((record, comparison.precision_warning))
     })?;
     let mut output = json!(summary);
     output["reproduction"] = json!(record);
+    if let Some(message) = warning {
+        output["precision_warning"] = json!(message);
+    }
     super::add_commands(&mut output, project);
     Ok(output)
 }

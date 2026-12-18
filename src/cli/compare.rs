@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use simtick::{
     Error, Result,
-    analysis::{Distribution, Metric, Pair, summarize},
+    analysis::{Distribution, Metric, Pair, Period, summarize},
     experiment::Plan,
 };
 use std::{collections::BTreeSet, path::Path};
@@ -42,6 +42,8 @@ pub(super) struct Report {
     same_aggregate: bool,
     pub same_results: bool,
     pub primary_delta_difference: Option<Difference>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub precision_warning: Option<String>,
     scope: &'static str,
 }
 
@@ -81,7 +83,7 @@ fn markets(manifest: &Manifest, seed: u64) -> [&str; 2] {
     [control, variant]
 }
 
-fn delta(dir: &Path, seed: u64) -> Result<f64> {
+fn overall(dir: &Path, seed: u64) -> Result<Period> {
     let file = format!("{seed}/pair.json");
     let pair: Pair = load(&dir.join(&file))?;
     if pair.seed != seed {
@@ -92,7 +94,7 @@ fn delta(dir: &Path, seed: u64) -> Result<f64> {
             "Recover the original run folder",
         ));
     }
-    Ok(pair.overall.primary_delta)
+    Ok(pair.overall)
 }
 
 fn describe(dir: &Path, plan: &Plan, manifest: &Manifest) -> Result<ComparedRun> {
@@ -147,11 +149,19 @@ pub(super) fn compare_runs(
                 ma.sha256[&path] == mb.sha256[&path]
             })
         });
+    let mut precision_warning = None;
     let difference = if same_primary && same_seeds {
-        let differences = seeds
-            .into_iter()
-            .map(|s| Ok(delta(right_dir, s)? - delta(left_dir, s)?))
-            .collect::<Result<Vec<_>>>()?;
+        let mut differences = Vec::with_capacity(seeds.len());
+        for seed in seeds {
+            let lhs = overall(left_dir, seed)?;
+            let rhs = overall(right_dir, seed)?;
+            if precision_warning.is_none() && a.primary.unresolved_change(&lhs, &rhs) {
+                precision_warning = Some(format!(
+                    "The effect difference is unresolved at this scale for seed {seed}. Stored numbers can match even when the underlying effects differ. Check the four levels before interpreting the summary."
+                ));
+            }
+            differences.push(rhs.primary_delta - lhs.primary_delta);
+        }
         // Reuse compensated summation and reject nonfinite differences.
         let stats = summarize(&differences)?;
         Some(Difference {
@@ -177,6 +187,7 @@ pub(super) fn compare_runs(
         same_aggregate,
         same_results: same_primary && same_pairs && same_aggregate && same_portfolios,
         primary_delta_difference: difference,
+        precision_warning,
         scope: "Each effect is variant minus control. Differences use right minus left on identical seed sets and primary measures. Matching seeds alone do not guarantee the same markets or isolate a cause.",
     };
     Ok((report, mb))

@@ -132,6 +132,38 @@ fn measure(path: &Backtest, start: u32, end: u32) -> Result<Measures> {
 /// effects. Supply every arm so that large common terms remain visible.
 pub fn unresolved_return(delta: f64, months: u32, arms: &[ReturnFraction]) -> bool {
     let scale = arms.iter().fold(0.0_f64, |m, x| m.max(x.value().abs()));
+    unresolved_at_scale(delta, months, scale)
+}
+
+impl Metric {
+    /// The absolute tie tolerance can be smaller than one floating-point step.
+    /// Supply all levels in the selected measure's units, before subtraction.
+    pub fn unresolved_difference(self, delta: f64, months: u32, levels: &[f64]) -> bool {
+        if !matches!(self, Self::NetReturn | Self::Fees) {
+            return false;
+        }
+        let scale = levels.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+        unresolved_at_scale(delta, months, scale)
+    }
+
+    /// Two variant-minus-control effects share four potentially large terms.
+    pub fn unresolved_change(self, left: &Period, right: &Period) -> bool {
+        self.unresolved_difference(
+            right.primary_delta - left.primary_delta,
+            left.end
+                .saturating_sub(left.start)
+                .max(right.end.saturating_sub(right.start)),
+            &[
+                left.control.get(self),
+                left.variant.get(self),
+                right.control.get(self),
+                right.variant.get(self),
+            ],
+        )
+    }
+}
+
+fn unresolved_at_scale(delta: f64, months: u32, scale: f64) -> bool {
     let step = 8.0 * f64::EPSILON * scale;
     let resolution = step * f64::from(months);
     // Keep ordinary ties when an individual return resolves the tolerance.
@@ -165,17 +197,18 @@ pub fn compare(
         let primary_delta = variant.get(primary) - control.get(primary);
         // Conservative screening heuristic, not a formal forward error bound.
         // Two enormous, nearly equal wealth paths can lose the entire contrast.
-        if matches!(primary, Metric::NetReturn)
-            && unresolved_return(
-                primary_delta,
-                end - start,
-                &[control.net_return, variant.net_return],
-            )
-        {
+        if primary.unresolved_difference(
+            primary_delta,
+            end - start,
+            &[control.get(primary), variant.get(primary)],
+        ) {
             return Err(precision_error(
                 start,
                 end,
-                "Return difference is unresolved at this scale and horizon",
+                match primary {
+                    Metric::Fees => "Fee difference is unresolved at this scale and horizon",
+                    _ => "Return difference is unresolved at this scale and horizon",
+                },
             ));
         }
         Ok(Period {

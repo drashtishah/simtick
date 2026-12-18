@@ -10,7 +10,7 @@ use super::{
 use serde_json::{Value, json};
 use simtick::{
     Error, Result,
-    analysis::{Metric, Pair, summarize, unresolved_return},
+    analysis::{Metric, Pair, summarize},
     experiment::{Comparison, Plan, StrategyField},
     units::BasisPoints,
 };
@@ -102,17 +102,9 @@ pub(super) fn sensitivity(
         changed_fee_effects.push(changed_fee_pair.overall.primary_delta);
         let change_in_effect =
             changed_fee_pair.overall.primary_delta - baseline_pair.overall.primary_delta;
-        if matches!(plan.primary, Metric::NetReturn)
-            && unresolved_return(
-                change_in_effect,
-                plan.scenario.months(),
-                &[
-                    baseline_pair.overall.control.net_return,
-                    baseline_pair.overall.variant.net_return,
-                    changed_fee_pair.overall.control.net_return,
-                    changed_fee_pair.overall.variant.net_return,
-                ],
-            )
+        if plan
+            .primary
+            .unresolved_change(&baseline_pair.overall, &changed_fee_pair.overall)
         {
             return Err(Error::new(
                 "analysis_precision",

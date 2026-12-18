@@ -6,10 +6,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use simtick::{
     Error, Result,
-    analysis::{Metric, TIE, unresolved_return},
+    analysis::TIE,
     backtest::Strategy,
     experiment::{Comparison, Plan},
-    units::ReturnFraction,
 };
 use std::collections::HashSet;
 
@@ -123,26 +122,22 @@ impl Search {
             .enumerate()
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .ok_or_else(|| mismatch("discovery"))?;
-        if matches!(self.plan.primary, Metric::NetReturn)
-            && discovery_means
-                .iter()
-                .enumerate()
-                .any(|(i, &variant_mean)| {
-                    i != leader_index
-                        && unresolved_return(
-                            best_score - score(variant_mean),
-                            self.plan.scenario.months(),
-                            &[
-                                ReturnFraction::new(best_score),
-                                ReturnFraction::new(variant_mean),
-                            ],
-                        )
-                })
+        if discovery_means
+            .iter()
+            .enumerate()
+            .any(|(i, &variant_mean)| {
+                i != leader_index
+                    && self.plan.primary.unresolved_difference(
+                        best_score - score(variant_mean),
+                        self.plan.scenario.months(),
+                        &[best_score, score(variant_mean)],
+                    )
+            })
         {
             return Err(Error::new(
                 "analysis_precision",
                 "discovery",
-                "Cannot resolve the best mean returns at this scale",
+                "Cannot resolve the best mean scores at this scale",
                 "Inspect the discovery paths. Reduce extreme growth or shorten the horizon before a new search",
             ));
         }
@@ -157,6 +152,7 @@ impl Search {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use simtick::analysis::Metric;
 
     #[test]
     fn ties_are_anchored_to_the_best_and_unresolved_returns_stop_selection() {

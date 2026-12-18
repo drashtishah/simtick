@@ -521,3 +521,27 @@ fn run_and_search_agree_on_each_source_of_randomness() {
         }
     }
 }
+
+#[test]
+fn a_fee_interaction_needs_four_resolvable_fee_totals() {
+    let p = Project::new();
+    let mut plan = p.call(&["example", "cap"]);
+    plan["seeds"] = json!([7]);
+    plan["primary"] = json!("fees");
+    plan["scenario"]["phases"] =
+        json!([{"name":"rally","months":1,"monthly_growth":1e20,"carbon_price":0}]);
+    plan["control"]["cost_bps"] = json!(102.);
+    plan["comparison"]["variant"]["cost_bps"] = json!(102.);
+    let summary = p.invoke(&["run", "-"], plan, true);
+    let id = summary["run_id"].as_str().unwrap();
+    let args = [
+        "cost-sensitivity",
+        "--run",
+        id,
+        "--cost-bps",
+        "102.00000000000001",
+    ];
+    let error = p.invoke(&args, Value::Null, false);
+    assert_eq!(error["error"]["code"], "analysis_precision");
+    assert_eq!(error["error"]["field"], "7/pair.json");
+}

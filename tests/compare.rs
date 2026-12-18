@@ -120,3 +120,47 @@ fn identical_zero_effects_still_require_the_same_measure_and_seeds() {
         assert!(report["primary_delta_difference"].is_null());
     }
 }
+
+#[test]
+fn a_stored_zero_can_hide_a_difference_between_fee_regimes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let p = tmp.path();
+    let mut plan = cli(p, &["example", "cap"], true);
+    plan["seeds"] = json!([7]);
+    plan["primary"] = json!("net_return");
+    plan["scenario"]["phases"] =
+        json!([{"name":"rally","months":1,"monthly_growth":1e16,"carbon_price":0}]);
+    let mut at = |bps| {
+        plan["control"]["cost_bps"] = json!(bps);
+        plan["comparison"]["variant"]["cost_bps"] = json!(bps);
+        run(p, &plan)
+    };
+    let free = at(0.);
+    let tiny = at(1e-10);
+    let comparison = cli(p, &["compare", &free, &tiny], true);
+    assert_eq!(comparison["same_markets"], true);
+    assert_eq!(comparison["same_portfolios"], false);
+    assert_eq!(comparison["primary_delta_difference"]["max_absolute"], 0.);
+    assert!(
+        comparison["precision_warning"]
+            .as_str()
+            .unwrap()
+            .contains("7")
+    );
+    // The transient diagnostic must not change the archived record.
+    let repeated = cli(p, &["reproduce", &free], true);
+    assert_eq!(repeated["reproduction"]["same_results"], true);
+    assert!(repeated["precision_warning"].is_string());
+    assert!(repeated["reproduction"].get("precision_warning").is_none());
+    let id = repeated["run_id"].as_str().unwrap();
+    assert_eq!(cli(p, &["verify", "--run", id], true)["verified"], true);
+    let large = at(100.);
+    let resolved = cli(p, &["compare", &free, &large], true);
+    assert!(resolved.get("precision_warning").is_none());
+    assert!(
+        resolved["primary_delta_difference"]["max_absolute"]
+            .as_f64()
+            .unwrap()
+            > 0.
+    );
+}
