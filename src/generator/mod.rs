@@ -121,6 +121,27 @@ fn value_company(
     })
 }
 
+// Keep the correction per company. Two companies in the same month can
+// see different multipliers, including one that rounds to exactly one.
+#[derive(Clone, Copy, Default)]
+struct SalesPrecision {
+    carry: f64,
+    growth_sensitivity: f64,
+}
+
+impl SalesPrecision {
+    fn advance(&mut self, previous: f64, growth: f64, relative_step: f64, shock: f64) -> f64 {
+        if shock != 1.0 {
+            // Preserve the stochastic model's order of operations. The error
+            // estimate for a deterministic stretch ends with the stretch.
+            *self = Self::default();
+            return previous * (1.0 + growth) * shock;
+        }
+        self.growth_sensitivity += relative_step;
+        deterministic_sales(previous, growth, &mut self.carry)
+    }
+}
+
 // For deterministic controls, carry the low part of each company's sales.
 // Recover the bits lost in both 1 + growth (FastTwoSum, larger magnitude
 // first) and the multiplication. A rounded gain can decide eligibility.
@@ -166,20 +187,10 @@ pub fn generate(scenario: &Scenario, seed: u64) -> Result<Market> {
         )?);
     }
     let mut frames = vec![opening];
-    let mut carry = scenario
-        .noise
-        .is_zero()
-        .then(|| vec![0.0; scenario.companies.len()]);
-    let mut growth_sensitivity = 0.0;
+    let mut precision = vec![SalesPrecision::default(); scenario.companies.len()];
     for phase in &scenario.phases {
-        let relative_step = if carry.is_some() {
-            growth_input_step(phase.monthly_growth)
-        } else {
-            0.0
-        };
+        let relative_step = growth_input_step(phase.monthly_growth);
         for _ in 0..phase.months {
-            // First-order relative change in a product of deterministic factors.
-            growth_sensitivity += relative_step;
             let previous_frame = frames.last().expect("opening frame exists");
             let market_shock = streams.advance(&scenario.noise);
             let mut frame = Frame {
@@ -189,35 +200,53 @@ pub fn generate(scenario: &Scenario, seed: u64) -> Result<Market> {
                 market_shock,
                 stocks: Vec::with_capacity(scenario.companies.len()),
             };
-            for (index, (company, previous_stock)) in scenario
+            for ((company, previous_stock), sales) in scenario
                 .companies
                 .iter()
                 .zip(&previous_frame.stocks)
-                .enumerate()
+                .zip(&mut precision)
             {
                 let (sector_shock, company_shock) = streams.shocks(company, &scenario.noise);
-                let revenue = if let Some(low) = &mut carry {
-                    deterministic_sales(
-                        previous_stock.revenue,
-                        phase.monthly_growth,
-                        &mut low[index],
-                    )
-                } else {
-                    previous_stock.revenue
-                        * (1.0 + phase.monthly_growth)
-                        * (market_shock + sector_shock + company_shock).exp()
-                };
+                let revenue = sales.advance(
+                    previous_stock.revenue,
+                    phase.monthly_growth,
+                    relative_step,
+                    (market_shock + sector_shock + company_shock).exp(),
+                );
                 frame.stocks.push(value_company(
                     company,
                     revenue,
                     &frame,
                     sector_shock,
                     company_shock,
-                    growth_sensitivity,
+                    sales.growth_sensitivity,
                 )?);
             }
             frames.push(frame);
         }
     }
     Ok(Market { frames })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_shocked_firm_resets_its_carry() {
+        let growth = 2.0_f64.powi(-54);
+        let step = growth_input_step(growth);
+        let mut firms = [SalesPrecision::default(); 2];
+        // Two quarter-ulp gains round back to 1. The third rounds up.
+        for firm in &mut firms {
+            for _ in 0..2 {
+                assert_eq!(firm.advance(1., growth, step, 1.), 1.);
+            }
+        }
+        assert_eq!(firms[0].advance(1., growth, step, 2.), 2.);
+        assert_eq!(firms[1].advance(1., growth, step, 1.), 1.0_f64.next_up());
+        assert_eq!(firms[0].carry, 0.);
+        assert_eq!(firms[0].growth_sensitivity, 0.);
+        assert!(firms[1].growth_sensitivity > 0.);
+    }
 }

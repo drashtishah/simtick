@@ -362,3 +362,29 @@ fn growth_precision_covers_the_wider_step_below_negative_half() {
     // ends with a loss. The binary path has a $4.66e-9 annual profit.
     assert_eq!(generate(&s, 7).unwrap_err().code, "growth_precision");
 }
+
+#[test]
+fn noise_that_rounds_to_a_unit_multiplier_preserves_sales_and_eligibility() {
+    let mut s = example();
+    s.noise.market = 0.;
+    s.noise.sector = 0.;
+    s.noise.company = 0.;
+    for (phase, (months, growth, tax)) in
+        s.phases
+            .iter_mut()
+            .zip([(90, 0.024, 0.), (90, -0.0234375, 0.), (1, 0., 2500.)])
+    {
+        phase.months = months;
+        phase.monthly_growth = growth;
+        phase.carbon_price = tax;
+    }
+    let flat = generate(&s, 7).unwrap();
+    s.noise.market = 1e-30;
+    let tiny = generate(&s, 7).unwrap();
+    assert_ne!(tiny.frames[1].market_shock, 0.);
+    for (a, b) in flat.frames.iter().zip(&tiny.frames) {
+        assert_eq!(b.market_shock.exp(), 1.);
+        assert_eq!(a.stocks, b.stocks);
+    }
+    assert_eq!(tiny.frames[181].stocks[0].earnings, 0.);
+}
