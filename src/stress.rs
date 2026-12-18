@@ -38,6 +38,15 @@ pub struct Quote {
 
 impl<'a> History<'a> {
     pub fn new(scenario: &'a Scenario, seed: u64) -> Result<Self> {
+        if matches!(
+            scenario.generation,
+            crate::scenario::Generation::International { .. }
+        ) {
+            return Err(invalid(
+                "generation",
+                "Use the paired international backtest. Single-market diagnostics assume a fixed USD floor",
+            ));
+        }
         Ok(Self {
             scenario,
             market: generate(scenario, seed)?,

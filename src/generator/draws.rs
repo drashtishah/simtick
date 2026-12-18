@@ -6,7 +6,7 @@ use rand_distr::StandardNormal;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
-fn stream(seed: u64, domain: u8, key: &str) -> ChaCha8Rng {
+pub(super) fn stream(seed: u64, domain: u8, key: &str) -> ChaCha8Rng {
     let digest = Sha256::new()
         .chain_update(seed.to_le_bytes())
         .chain_update([domain])

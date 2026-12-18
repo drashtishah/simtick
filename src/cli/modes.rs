@@ -116,3 +116,54 @@ pub(super) fn catalogue(code: Option<String>) -> Result<Value> {
             "usage":"Choose an available WDI code. A null region denotes an aggregate or unclassified entry. Use simtick economies CODE for inputs and monthly parameters."}))
     }
 }
+
+pub(super) fn international() -> Result<Generation> {
+    use simtick::scenario::international::{Country, Currency, Exposure, Issuer, World};
+    let mut countries = Vec::new();
+    for (code, currency, loading) in [
+        ("USA", "USD", 0.6),
+        ("DEU", "EUR", 0.5),
+        ("JPN", "JPY", -0.2),
+    ] {
+        countries.push(Country {
+            profile: Profile::load(code)?,
+            currency: currency.into(),
+            loading,
+        });
+    }
+    let quote = |code: &str, usd_per_unit, monthly_log_sd, loading| Currency {
+        code: code.into(),
+        usd_per_unit,
+        monthly_log_drift: 0.,
+        monthly_log_sd,
+        loading,
+    };
+    let firm = |id: &str, home: &str, weights: &[(&str, f64)]| Issuer {
+        id: id.into(),
+        home: home.into(),
+        sales_beta: 1.,
+        exposure: weights
+            .iter()
+            .map(|&(code, weight)| Exposure {
+                code: code.into(),
+                weight,
+            })
+            .collect(),
+    };
+    let world = World {
+        countries,
+        currencies: vec![
+            quote("EUR", 1.10, 0.02, 0.3),
+            quote("JPY", 0.007, 0.025, -0.4),
+        ],
+        issuers: vec![
+            firm("kiln", "USA", &[("USA", 0.7), ("DEU", 0.3)]),
+            firm("forge", "DEU", &[("DEU", 1.)]),
+            firm("loom", "JPN", &[("JPN", 1.)]),
+            firm("thread", "DEU", &[("DEU", 0.5), ("JPN", 0.5)]),
+        ],
+    };
+    Ok(Generation::International {
+        world: Box::new(world),
+    })
+}

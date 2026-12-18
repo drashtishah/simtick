@@ -15,7 +15,7 @@ pub(super) fn capabilities() -> Value {
         "scope": "Offline paired experiments on fictional monthly equity paths. Results depend on model inputs and do not forecast real returns.",
         "usage": "simtick [--project DIR] [--json] COMMAND. JSON by default. PLAN is a JSON file or - for stdin.",
         "commands": [
-            "capabilities", "economies [CODE]", "example [cap|carbon|custom|lag|sector] [--mode MODE] [--economy CODE] [--loss-pct P --phase N]", "schema [--scenario|--search]", "generate [SCENARIO] --seed S [--month M | --full] [--mode MODE] [--economy CODE] [--loss-pct P --phase N]", "validate PLAN",
+            "capabilities", "economies [CODE]", "example [cap|carbon|custom|lag|sector|international] [--mode MODE] [--economy CODE] [--loss-pct P --phase N]", "schema [--scenario|--search]", "generate [SCENARIO] --seed S [--month M | --full] [--mode MODE] [--economy CODE] [--loss-pct P --phase N]", "validate PLAN",
             "search --example", "search FILE [--validate]", "search --verify SEARCH_ID",
             "review --plan PLAN", "run PLAN", "status [--run ID]", "history [--details]", "cost-sensitivity [--run ID] [--cost-bps BPS]",
             "attribution --run ID [--against SECOND_ID]",
@@ -29,7 +29,8 @@ pub(super) fn capabilities() -> Value {
             "fictional": "Default. User-defined scenario, no country mapping.",
             "calibrated": "Use --economy CODE to set common sales trend and market log shock scale from 2015–24 real GDP growth. Sector and company shocks remain fictional.",
             "stress": "Relative sales level loss over one phase, default --loss-pct 25 --phase 2. Optional calibrated base with --economy CODE, otherwise retain the fictional trends and noise.",
-            "limits": "One economy or WDI aggregate per scenario. No sector growth overrides in calibrated or stress mode. Use the resolved scenario without adding another mode. See docs/research/worldwide.md."
+            "international": "Start with example international. Multiple WDI economies share a global shock. Specify sales weights, betas and USD per currency unit. FX and loadings are scenario assumptions. See docs/research/international.md.",
+            "limits": "Single-profile modes accept one economy or WDI aggregate per scenario. No sector growth overrides in calibrated or stress mode. Use the resolved scenario without adding another mode. See docs/research/worldwide.md."
         },
         "design": {
             "rule": "Copy control into comparison.variant and change exactly one top-level strategy field named by comparison.field. Both use one market per seed.",
@@ -57,7 +58,7 @@ pub(super) fn capabilities() -> Value {
             "selection": "Rank positive scores descending. Group scores within 8 × binary64 epsilon relative to each descending group leader. Break cutoff ties by ascending ID and retain original scores for weights. Keep up to top_k and weight proportionally. Redistribute excess above cap proportionally. Too few eligible stocks to invest fully fails."
         },
         "units": "Annual USD flows and CO2 tonnes, USD/share price, USD/tonne carbon_price. Fractional margin, pass_through, cap and monthly_growth. Noise is monthly log revenue shock standard deviation.",
-        "model": "Revenue compounds by (1 + effective growth) × exp(market + sector + company shocks). Use the sector rate when present and monthly_growth otherwise. Annual earnings = revenue × margin - tonnes × carbon_price × (1 - pass_through). Fixed P/E, equity floored at 1% of opening value. No opening carbon charge.",
+        "model": "Revenue compounds by (1 + effective growth) × exp(market + sector + company shocks). Use the sector rate when present and monthly_growth otherwise. Annual earnings = revenue × margin - tonnes × carbon_price × (1 - pass_through). Fixed P/E, equity floored at 1% of opening value. No opening carbon charge. International paths use weighted country log growth instead of common growth and market noise. Translate sales and the floor once into USD before applying USD carbon costs to earnings.",
         "timing": "Fully invested long only, free NAV 1 at month 0. Earn prior holdings' price returns before resetting at multiples of rebalance_months using signals from signal_lag_months earlier (default 0). The initial allocation always uses month 0. Hold until a scheduled close has enough history. Weights drift between decisions. No dividends, taxes, slippage or liquidation.",
         "cost": "Even a scheduled final reset costs pre_nav × turnover × cost_bps / 10000. One-way turnover = half the sum of absolute weight trades. 0 <= cost_bps < 10000.",
         "precision_limits":"Check earnings near break-even and near the valuation floor. While a company’s shock multiplier equals one the generator carries sales rounding residuals across months and can report growth_precision near break-even. The generator allows eight binary64 epsilons of the larger annual flow plus half an input step in partial pass-through times the gross bill. Unresolved comparisons of returns or fees can fail with analysis_precision. For saved comparisons read precision_warning before interpreting a difference. Review attribution_warning on inspected closes.",
@@ -191,7 +192,12 @@ pub(super) fn checklist(plan: &Plan, run_id: Option<&RunId>) -> Value {
     if plan.scenario.phases.iter().any(|p| p.noise.is_some()) {
         checks.push("Check each phase’s log variance and shared shock exposure. Higher log variance also changes mean sales at fixed growth.");
     }
-    if !plan.scenario.generation.is_fictional() {
+    if matches!(
+        plan.scenario.generation,
+        simtick::scenario::Generation::International { .. }
+    ) {
+        checks.push("Check country profiles, sales weights, betas and the home currency of each firm. Vary the hypothetical factor loadings and FX paths. Reconcile local and USD returns including their interaction.");
+    } else if !plan.scenario.generation.is_fictional() {
         checks.push("Inspect scenario.generation. Verify the economy, input vintage and log conversions where present. Challenge the output-to-sales proxy and separate the hypothetical cumulative stress from random shocks.");
     }
     let checks = checks.join(" ");

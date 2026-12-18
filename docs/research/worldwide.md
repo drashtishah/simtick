@@ -1,6 +1,6 @@
 # Which part of this market comes from data?
 
-Simtick always generates fictional companies and paths. Pick one economy or published aggregate per scenario. In calibrated mode, ten historical GDP growth rates set two inputs to a new synthetic market. The input data include no stock prices, portfolio returns, firm accounts or trading decisions.
+Simtick always generates fictional companies and paths. For calibrated or stress mode, pick one economy or published aggregate. For several economies in one account, use [international mode](international.md). In calibrated mode, ten historical GDP growth rates set two inputs to a new synthetic market. The input data include no stock prices, portfolio returns, firm accounts or trading decisions.
 
 | Mode | Shared sales trend and shocks | What stays under your control |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ Simtick always generates fictional companies and paths. Pick one economy or publ
 
 ## Run a matched comparison
 
-From the repository root, in Bash, build the CLI and choose a code. All three modes feed the same generator, accounting and analysis.
+From the repository root, in Bash, build the CLI and choose a code. These three modes feed the same generator, accounting and analysis.
 
 ```sh
 cargo build --locked

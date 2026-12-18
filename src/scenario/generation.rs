@@ -153,6 +153,9 @@ impl Profile {
 #[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Generation {
     Fictional {},
+    International {
+        world: Box<super::international::World>,
+    },
     Calibrated {
         profile: Box<Profile>,
     },
@@ -180,7 +183,7 @@ impl Generation {
 
     fn settings(&self, scenario: &Scenario) -> Result<(Option<f64>, Vec<f64>)> {
         let fit = match self {
-            Self::Fictional {} => {
+            Self::Fictional {} | Self::International { .. } => {
                 return Err(invalid(
                     "mode",
                     "Fictional scenarios already specify their rates",
@@ -229,6 +232,9 @@ impl Generation {
     }
 
     pub(super) fn validate(&self, scenario: &Scenario) -> Result<()> {
+        if let Self::International { world } = self {
+            return world.validate(scenario);
+        }
         if self.is_fictional() {
             return Ok(());
         }
@@ -348,7 +354,17 @@ impl Scenario {
             ));
         }
         let mut result = self.clone();
-        if !generation.is_fictional() {
+        if matches!(generation, Generation::International { .. }) {
+            result.noise.market = 0.;
+            for phase in &mut result.phases {
+                phase.monthly_growth = 0.;
+                if let Some(noise) = &mut phase.noise {
+                    noise.market = 0.;
+                }
+            }
+            result.generation = generation;
+            result.validate()?;
+        } else if !generation.is_fictional() {
             let (scale, rates) = generation.settings(self)?;
             if let Some(sd) = scale {
                 result.noise.market = sd;

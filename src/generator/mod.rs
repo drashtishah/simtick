@@ -1,5 +1,6 @@
 //! Monthly histories of annualized financials and share prices.
 mod draws;
+pub mod international;
 use crate::{
     Error, Result,
     scenario::{Company, Scenario},
@@ -16,6 +17,8 @@ pub struct Market {
 #[derive(Clone, Default, Debug, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Frame {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub world: Option<international::WorldFrame>,
     pub month: u32,
     pub phase: String,
     pub carbon_price: f64,
@@ -26,6 +29,8 @@ pub struct Frame {
 #[derive(Clone, Default, Debug, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Stock {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local: Option<international::Local>,
     pub id: String,
     pub sector: String,
     pub price: f64,
@@ -74,7 +79,11 @@ fn value_company(
     sector_shock: f64,
     company_shock: f64,
     growth_sensitivity: f64,
+    translation: Option<international::Translation<'_>>,
 ) -> Result<Stock> {
+    // Convert opening-FX amounts once. Carbon charges are already USD.
+    let fx = translation.as_ref().map_or(1., |q| q.multiplier);
+    let revenue = revenue * fx;
     let gross_carbon_bill = company.tonnes * frame.carbon_price;
     let carbon_cost = gross_carbon_bill * (1.0 - company.pass_through);
     let earnings_before_carbon = revenue * company.margin;
@@ -98,7 +107,7 @@ fn value_company(
         ));
     }
     let equity_value_before_floor = earnings * company.pe;
-    let equity_floor = company.revenue * company.margin * company.pe * 0.01;
+    let equity_floor = company.revenue * company.margin * company.pe * 0.01 * fx;
     let equity_value = equity_value_before_floor.max(equity_floor);
     let price = equity_value / company.shares;
     if ![revenue, earnings_before_carbon, equity_floor, price]
@@ -119,6 +128,7 @@ fn value_company(
         ));
     }
     Ok(Stock {
+        local: translation.map(|q| q.local(price, revenue)).transpose()?,
         id: company.id.clone(),
         sector: company.sector.clone(),
         shares: company.shares,
@@ -187,7 +197,9 @@ fn growth_input_step(growth: f64) -> f64 {
 pub fn generate(scenario: &Scenario, seed: u64) -> Result<Market> {
     scenario.validate()?;
     let mut streams = draws::Streams::new(scenario, seed);
+    let mut paths = international::Paths::new(scenario, seed)?;
     let mut opening = Frame {
+        world: paths.as_mut().map(|w| w.frame(true)).transpose()?,
         phase: "opening".into(),
         ..Frame::default()
     };
@@ -199,9 +211,16 @@ pub fn generate(scenario: &Scenario, seed: u64) -> Result<Market> {
             0.0,
             0.0,
             0.0,
+            paths
+                .as_ref()
+                .zip(opening.world.as_ref())
+                .map(|(w, f)| w.translation(&company.id, f))
+                .transpose()?,
         )?);
     }
     let mut frames = vec![opening];
+    // Do not feed the previous close's USD translation back into local sales.
+    let mut sales_levels: Vec<_> = scenario.companies.iter().map(|c| c.revenue).collect();
     let mut precision = vec![SalesPrecision::default(); scenario.companies.len()];
     for phase in &scenario.phases {
         let noise = scenario.noise_for(phase);
@@ -209,33 +228,45 @@ pub fn generate(scenario: &Scenario, seed: u64) -> Result<Market> {
             let previous_frame = frames.last().expect("opening frame exists");
             let market_shock = streams.advance(noise);
             let mut frame = Frame {
+                world: paths.as_mut().map(|w| w.frame(false)).transpose()?,
                 month: previous_frame.month + 1,
                 phase: phase.name.clone(),
                 carbon_price: phase.carbon_price,
                 market_shock,
                 stocks: Vec::with_capacity(scenario.companies.len()),
             };
-            for ((company, previous_stock), sales) in scenario
+            for ((company, level), sales) in scenario
                 .companies
                 .iter()
-                .zip(&previous_frame.stocks)
+                .zip(&mut sales_levels)
                 .zip(&mut precision)
             {
                 let (sector_shock, company_shock) = streams.shocks(company, noise);
+                let translation = paths
+                    .as_ref()
+                    .zip(frame.world.as_ref())
+                    .map(|(w, f)| w.translation(&company.id, f))
+                    .transpose()?;
+                // International macro growth is already in log units. Converting
+                // to a simple rate first loses very small positive sales factors.
                 let growth = phase.growth_for(&company.sector);
-                let revenue = sales.advance(
-                    previous_stock.revenue,
+                let common = translation
+                    .as_ref()
+                    .map_or(market_shock, |q| q.macro_log_growth);
+                *level = sales.advance(
+                    *level,
                     growth,
                     growth_input_step(growth),
-                    (market_shock + sector_shock + company_shock).exp(),
+                    (common + sector_shock + company_shock).exp(),
                 );
                 frame.stocks.push(value_company(
                     company,
-                    revenue,
+                    *level,
                     &frame,
                     sector_shock,
                     company_shock,
                     sales.growth_sensitivity,
+                    translation,
                 )?);
             }
             frames.push(frame);

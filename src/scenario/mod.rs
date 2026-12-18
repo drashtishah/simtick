@@ -1,5 +1,6 @@
 //! Economic inputs. See scenarios/README.md for units and interpretation.
 mod generation;
+pub mod international;
 use crate::{Error, Result};
 pub use generation::{Availability, Calibration, Generation, Profile, economies};
 use schemars::JsonSchema;
@@ -138,6 +139,11 @@ impl Scenario {
     }
 
     pub fn all_noise_zero(&self) -> bool {
+        if let Generation::International { world } = &self.generation
+            && world.drives_prices()
+        {
+            return false;
+        }
         self.phases.iter().all(|p| self.noise_for(p).is_zero())
     }
 

@@ -86,7 +86,19 @@ pub(super) struct Contribution {
     opening_price: f64,
     opening_weight: PortfolioWeight,
     price_return: Option<ReturnFraction>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    currency_breakdown: Option<CurrencyBreakdown>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    currency_warning: Option<&'static str>,
     pub(super) contribution: ReturnFraction,
+}
+
+// Components of a stock's price return, before applying its portfolio weight.
+#[derive(Serialize)]
+struct CurrencyBreakdown {
+    local_return: ReturnFraction,
+    fx_return: ReturnFraction,
+    interaction: ReturnFraction,
 }
 
 pub(super) fn close<'a>(
@@ -142,9 +154,39 @@ pub(super) fn close<'a>(
             {
                 return Err(invalid());
             }
+            let currency_breakdown = match (&previous_stock.local, &stock.local) {
+                (None, None) => None,
+                (Some(before), Some(after)) if before.currency == after.currency => {
+                    let spot = |f: &Frame| {
+                        f.world
+                            .as_ref()?
+                            .currencies
+                            .get(&after.currency)
+                            .map(|q| q.usd_per_unit)
+                    };
+                    let local = after.price / before.price - 1.;
+                    let fx = spot(frame).ok_or_else(invalid)?
+                        / spot(previous_frame).ok_or_else(invalid)?
+                        - 1.;
+                    // An unheld stock can have an unrepresentable return.
+                    let interaction = local * fx;
+                    // Finite large offsetting components can erase a small USD gain.
+                    let residual = local + fx + interaction - price_return;
+                    (residual.is_finite() && residual.abs() <= 1e-12 * price_return.abs().max(1.))
+                        .then(|| CurrencyBreakdown {
+                            local_return: ReturnFraction::new(local),
+                            fx_return: ReturnFraction::new(fx),
+                            interaction: ReturnFraction::new(interaction),
+                        })
+                }
+                _ => return Err(invalid()),
+            };
             contributions.insert(
                 stock.id.as_str(),
                 Contribution {
+                    currency_warning: (stock.local.is_some() && currency_breakdown.is_none())
+                        .then_some("Cannot reconcile the local and FX components at USD return precision. Use the USD price return."),
+                    currency_breakdown,
                     opening_price: previous_stock.price,
                     opening_weight,
                     price_return: price_return

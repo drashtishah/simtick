@@ -50,3 +50,4 @@ Keep one ID in backticks for each method. Explain additions or retirements in th
 | Portfolio rules | `allocation`, `accounting`, `execution`, `reports`, `index_groups`, `actions` |
 | Analysis and reproducibility | `precision`, `attribution`, `fees`, `selection`, `compatibility` |
 | Industry evidence | `euro_sales`, `sector_output` |
+| Multi-country portfolios | `country_factors`, `fx_translation` |

@@ -83,6 +83,7 @@ fn shocks_are_aligned(control_market: &Market, variant_market: &Market) -> bool 
             .zip(&variant_market.frames)
             .all(|(control_frame, variant_frame)| {
                 control_frame.month == variant_frame.month
+                    && control_frame.world == variant_frame.world
                     && control_frame.market_shock == variant_frame.market_shock
                     && control_frame.stocks.len() == variant_frame.stocks.len()
                     && control_frame.stocks.iter().zip(&variant_frame.stocks).all(
@@ -185,7 +186,13 @@ fn execute(mut archive: Archive<'_>, plan: &Plan, design: &Design) -> Result<Run
         .map(|(&seed, &delta)| SeedDelta { seed, delta })
         .collect();
     let deterministic = plan.scenario.all_noise_zero();
-    let precision = if deterministic {
+    let precision = if deterministic
+        && matches!(
+            plan.scenario.generation,
+            simtick::scenario::Generation::International { .. }
+        ) {
+        "No shocks affect stock prices. Background country or currency paths can still vary. Repeating seeds adds no portfolio information."
+    } else if deterministic {
         "All shocks are zero. Repeating seeds adds no information."
     } else if distribution.count == 1 {
         "One pair cannot estimate sampling uncertainty."

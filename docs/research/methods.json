@@ -20,7 +20,7 @@
     "verdict": "Keep the reproducible teaching control",
     "limit": "No probability or fitted damage severity",
     "review": "docs/reviews/2026-12-18-perspectives.md",
-    "digest": "2db9fee4172523d155a76cb597d673ee047baf58872c86af679d64170e685e79"
+    "digest": "49551cdb57229c7babed8fc12bf29178ade5e9fb96099d67aa088771d11861da"
   },
   {
     "id": "noise",
@@ -42,7 +42,7 @@
     "verdict": "Keep separate floor and persistence checks",
     "limit": "12 histories cannot establish long memory",
     "review": "docs/reviews/2026-12-18-improvements.md",
-    "digest": "f15c8954232623bb05dd4bbfe1f3dd7d8a1b6b0fed8a522e8151b1d6a0a1ea11"
+    "digest": "17335cb1a1949c9a8dba13733f2cb52656cefecc6aabc63a2d790c2a4294e2b1"
   },
   {
     "id": "exposures",
@@ -64,7 +64,7 @@
     "verdict": "Use as a matched diagnostic",
     "limit": "Hypothetical sensitivities",
     "review": "docs/reviews/2026-12-18-improvements.md",
-    "digest": "70a6afd3ba9db870fdcba8d3cb16f7f6bb38d02ac181181dc627237fb27464e3"
+    "digest": "ae9ed5aa5c4d1c58eed9a82fc0c651519239c15a5e35371ec33a97e84a2301b8"
   },
   {
     "id": "india",
@@ -105,7 +105,7 @@
     "verdict": "Keep optional price diagnostic",
     "limit": "No estimated pricing kernel",
     "review": "docs/reviews/2026-12-18-methods.md",
-    "digest": "7eec9ba6ec01400a20d545636294ec268a15b73168ba9ffe68a842ed2153e1af"
+    "digest": "fddd279e3f926b56d13badb6244f8350bf542d4a0ec455f007188f2a07a96cc6"
   },
   {
     "id": "exit",
@@ -125,7 +125,7 @@
     "verdict": "Expose separate recovery choices",
     "limit": "No default law or calibrated recovery",
     "review": "docs/reviews/2026-12-18-methods.md",
-    "digest": "187d95afc203ec41b467ff7c0be2a68c06eca7fcd23c562658eed8ffee0a7e0a"
+    "digest": "08c4c198dff78c1260cb90639f80efcfd07ce3567951e6a40c20e5475ea966a9"
   },
   {
     "id": "hazards",
@@ -145,7 +145,7 @@
     "verdict": "Compare each channel on the same path",
     "limit": "One snapshot only",
     "review": "docs/reviews/2026-12-18-methods.md",
-    "digest": "ea5630b34219bd8b3b0fefde3626ded4361a8556fcaca14da05a574e025b669c"
+    "digest": "ced1895e43fdd55550c196a71e5c567862260155277381b143678bf0232a564f"
   },
   {
     "id": "elasticity",
@@ -165,7 +165,7 @@
     "verdict": "Keep sensitivity explicit",
     "limit": "Elasticity is invented",
     "review": "docs/reviews/2026-12-18-methods.md",
-    "digest": "8e06e4ea371ab9861d89f74c03eb542e055ed6e2e13ba6ae0d270a7b7330c554"
+    "digest": "13e1bbbeeda24ad2e752f12c7531161b556c9a7e949ba4110519f31ba54e412d"
   },
   {
     "id": "macro_condition",
@@ -376,7 +376,7 @@
     "verdict": "Require a paired uncertainty check",
     "limit": "Does not cover model error",
     "review": "docs/reviews/2026-12-18-improvements.md",
-    "digest": "1a0cff77e3bd261f120d57352a046a7ec5a501d3e6cce69b22165863e716a581"
+    "digest": "e069b22f57d31657def1c3313b16ecab3a4f81ec2e4a48962ee0813edfd11c74"
   },
   {
     "id": "attribution",
@@ -398,7 +398,7 @@
     "verdict": "Use only verifiable reproducible studies",
     "limit": "Comparison by itself cannot establish causality",
     "review": "docs/reviews/2026-12-18-methods.md",
-    "digest": "887726ff10ca42d0163b4dc57ff5c254d8c7ed94a25e3531b8aa235fe8387ea9"
+    "digest": "307398ea8e590900216003deb18ef14033fd385b2724b439c59a528ddb03ae3d"
   },
   {
     "id": "fees",
@@ -462,7 +462,7 @@
     "verdict": "Keep original evidence untouched",
     "limit": "No claim of cross-platform identity",
     "review": "docs/reviews/2026-12-18-methods.md",
-    "digest": "a0ba9fc94c4d48faeb54d95d6fdd11829923013b4160f37f8e3f1c869a08e1ce"
+    "digest": "0695c836eaa66283826d6a31076ef043a85c97f2839c99bebb4b55a61d9a8442"
   },
   {
     "id": "gdp_calibration",
@@ -492,7 +492,7 @@
     "verdict": "Keep a pinned, optional calibration for one market per scenario",
     "limit": "Aggregate GDP is a proxy. No estimate of the joint distribution of economies or individual stock returns",
     "review": "docs/reviews/2026-12-18-worldwide.md",
-    "digest": "618fff16fe3158b45aacc348586c71d454ac71181646fe4ad1b653c470f95517"
+    "digest": "42d79d323037546c47cf4591077648ac43f0e78132b4eecc8290b69839874635"
   },
   {
     "id": "sales_stress",
@@ -519,7 +519,7 @@
     "verdict": "Keep the explicit relative loss and verify the compounded multiplier",
     "limit": "A chosen scenario has no estimated frequency. Prices can respond differently",
     "review": "docs/reviews/2026-12-18-worldwide.md",
-    "digest": "b3216bf3435e549315b307cdd08d4c19fdc3d9ec27e79d9bcab9bd6c4fa4d162"
+    "digest": "742b22f55b76aac1b9fe5f8e38b1cee66433b54e6a294d4e0cdeaa44743526a4"
   },
   {
     "id": "euro_sales",
@@ -560,5 +560,66 @@
     "limit": "Real value added differs from sales. The complete-case panel and later revisions limit inference",
     "review": "docs/reviews/2026-12-18-international.md",
     "digest": "f26c6db664099e4d4fea8feb12b511dd203fc8baa08524436d27efebb39a8e11"
+  },
+  {
+    "id": "country_factors",
+    "question": "Do the simulated country and currency innovations have the stated correlation?",
+    "note": "docs/research/international.md",
+    "source": "one-factor construction in Moody’s, p. 5",
+    "units": "Monthly log increments and dimensionless innovation correlations",
+    "assumption": "One common Gaussian draw and independent residuals, with fixed sales exposure weights and user-supplied loadings",
+    "control": "Loading endpoints, unchanged draws under key permutation and signed correlation checks",
+    "expected": "Loadings 0.6 and 0.5 imply correlation 0.30. Check four products to within 0.05 over 8192 months at seed 7",
+    "adverse": "Negative loadings reverse correlation. Reject duplicated profiles, incomplete references and aggregated regions",
+    "check": "tests/international.rs#shared_factor_covariance_matches_loading_products",
+    "files": [
+      "scenarios/wdi-growth.json",
+      "src/cli/examples.rs",
+      "src/cli/modes.rs",
+      "src/cli/run.rs",
+      "src/generator/draws.rs",
+      "src/generator/international.rs",
+      "src/generator/mod.rs",
+      "src/scenario/generation.rs",
+      "src/scenario/international.rs",
+      "src/scenario/mod.rs",
+      "tests/international.rs"
+    ],
+    "verdict": "Accept for controlled joint simulations",
+    "limit": "Neither regional dependence nor betas are inferred. Annual dispersion cannot establish monthly dynamics",
+    "review": "docs/reviews/2026-12-18-international.md",
+    "digest": "6dcca0387130cdfb2ae3cd9fd3557c6f03a80d9154f3971c305c74b62c7e74b7"
+  },
+  {
+    "id": "fx_translation",
+    "question": "Does one unhedged USD account translate each local position exactly once?",
+    "note": "docs/research/international.md",
+    "source": "Bloomberg, p. 72, equations 2–4",
+    "units": "USD per local unit, annual USD flows and monthly return fractions",
+    "assumption": "Home currency determines the translation. Carbon bills are in USD and the equity floor is fixed locally",
+    "control": "Zero local growth and fees, two EUR holdings and unchanged USD and JPY quotes",
+    "expected": "A 10% euro gain raises USD capitalization by 1.2 million on 42 million in month one and 1.32 on 43.2 in month two",
+    "adverse": "Check ten-year carbon break-even, tiny sales, foreign demand without FX translation and cancellation of offsetting returns",
+    "check": "tests/international.rs#unhedged_euro_gain_enters_usd_prices_and_returns_once",
+    "files": [
+      "scenarios/wdi-growth.json",
+      "src/cli/examples.rs",
+      "src/cli/inspect.rs",
+      "src/cli/modes.rs",
+      "src/cli/run.rs",
+      "src/generator/draws.rs",
+      "src/generator/international.rs",
+      "src/generator/mod.rs",
+      "src/numeric.rs",
+      "src/scenario/generation.rs",
+      "src/scenario/international.rs",
+      "src/scenario/mod.rs",
+      "src/stress.rs",
+      "tests/international.rs"
+    ],
+    "verdict": "Accept USD accounting and display the return split only when it reconciles",
+    "limit": "Unhedged USD only. Invented FX process and no cross-border frictions or local calendars",
+    "review": "docs/reviews/2026-12-18-international.md",
+    "digest": "9268033177c5cee884b477226cb6e54a562525e78ea47623644bfd7b26b4a8ee"
   }
 ]

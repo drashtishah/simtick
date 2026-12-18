@@ -1,4 +1,4 @@
-"""Write a disposable 0.4.1, 0.5.0 or 0.6.0 project and test a newer reader without mutating it."""
+"""Write a disposable 0.4.1 through 0.7.0 project and test a newer reader without mutating it."""
 import hashlib
 import json
 from pathlib import Path
@@ -19,7 +19,7 @@ def check(project, writer, reader):
                 for p in project.rglob("*") if p.is_file()}
 
     version = call(writer, "capabilities")["engine"]
-    assert version in ("0.4.1", "0.5.0", "0.6.0")
+    assert version in ("0.4.1", "0.5.0", "0.6.0", "0.7.0")
     plan = call(writer, "example", "cap")
     plan["seeds"] = [7]
     plan["scenario"]["noise"] = dict.fromkeys(plan["scenario"]["noise"], 0.0)
@@ -31,6 +31,10 @@ def check(project, writer, reader):
     for name in examples:
         plan = call(writer, "example", name)
         runs.append(call(writer, "run", "-", plan=plan)["run_id"])
+    if version == "0.7.0":
+        for mode in ("calibrated", "stress"):
+            plan = call(writer, "example", "cap", "--mode", mode, "--economy", "JPN")
+            runs.append(call(writer, "run", "-", plan=plan)["run_id"])
     design = call(writer, "search", "--example")
     study = call(writer, "search", "-", plan=design)["search_id"]
     before = snapshot()

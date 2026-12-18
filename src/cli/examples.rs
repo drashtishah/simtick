@@ -14,6 +14,7 @@ pub(super) enum Example {
     Custom,
     Lag,
     Sector,
+    International,
 }
 
 pub(super) fn example(which: Example) -> Result<Plan> {
@@ -38,6 +39,13 @@ pub(super) fn example(which: Example) -> Result<Plan> {
     };
     match which {
         Example::Cap => {}
+        Example::International => {
+            plan.scenario = plan
+                .scenario
+                .with_generation(super::modes::international()?)?;
+            plan.question = "Does a 40% stock cap reduce concentration for a USD investor with unhedged foreign holdings?".into();
+            super::modes::label_periods(&mut plan.scenario);
+        }
         Example::Sector => {
             plan.question = "Does a 40% stock cap soften a one-month materials selloff?".into();
             plan.hypothesis = "The cap reduces exposure to materials and limits the loss.".into();
