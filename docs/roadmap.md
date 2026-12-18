@@ -2,24 +2,32 @@
 
 Ordered from the [scenario evidence review](reviews/2026-12-18-scenarios.md) and the [eight perspectives](reviews/2026-12-18-perspectives.md). This is an engineering and research queue. Each proposed economic assumption needs its own comparison before adoption. Check off only demonstrated outcomes.
 
-**Next experiment** — Check which industry sensitivities are defensible using observations withheld from fitting. The [matched contraction study](research/sector-sensitivity.md) already demonstrates that hypothetical sensitivities can reverse the sign. Start with the Indian sector-output question from the earlier review. Match sales and output definitions, frequency and publication dates. Benchmark a fitted response against one-for-one changes and report errors by industry. Keep model changes separate from data selection.
+**Next experiment** — Build a longer Indian industry panel using the values actually available on each decision date. The [first check](research/india-sales.md) used revised output data and only four held-out observations per group. The one-for-one rule had lower average absolute error than the fitted slope in both groups. Keep that control. Freeze the sample, sector definitions, release cutoffs, comparison window and minimum improvement before scoring a later period. Compare first releases to revised data and report missing quarters and errors by industry. A separate price study needs contemporaneous exposures and investable price returns.
 
-**Next engineering check** — After the [floor diagnostic](research/return-diagnostics.md), preserve identical sales and investigate which conclusions depend on a binding floor. Agree the exit, recovery and reinvestment rules before changing portfolio accounting. Preserve the existing scenario as a control.
+## What remains after the 0.6.0 comparisons
 
-## Priority 1 · Check the assumptions most likely to reverse a finding
+1. **Check the data first.** Start with manufacturing. Archive release dates, vintages, coverage and permitted reuse for the panel above. Withhold a fresh period. Keep nominal sales, real output and asset returns distinct.
+2. **Isolate persistence.** The [selected cap](research/selection.md) missed the predeclared 100 bp hurdle under both generators. Quarterly shocks also changed annual variance and mean sales. Design a separate variance-matched challenge and plan its precision independently. Preserve the original 256 histories and their result.
+3. **Estimate the assumptions that matter.** Validate factor exposures, recovery, emissions, damage, supplier and demand parameters against independent observations before using them beyond sensitivity checks. A single conditional path gives no probability. Include more than one direction and check plausibility before interpreting reverse stress.
+4. **Check operational realism.** Validate corporate actions, membership, business-day notice, volume, partial fills and cost inputs with dated examples before interpreting a live index or trading result. The research modules use fractional holdings and monthly closes.
+5. **Protect the evidence.** Extend reuse checks across projects and standalone runs. Preserve a trusted digest and compare performance and memory for larger attribution reports. See the maintenance queue below.
 
-- [ ] Compare a one-for-one translation of sector output into sales with fitted revenue sensitivities and a macro-factor-to-asset mapping. Record transformations, lags, estimation period and holdout errors. Annualised GDP is a different input from monthly company sales.
-- [ ] Compare surprise, anticipated, temporary and permanent charges. Test an expectations-based valuation against fixed multiples. Compare default, exit and recovery with the current 1% equity floor.
-- [ ] Extend matched phase and stock attribution to saved studies beyond the bundled example. Reject incompatible phase boundaries, seeds and units. Add a real-file test of each defensive fee guard where earlier integrity checks permit.
-- [ ] Prespecify a meaningful effect, sampling precision and seed budget. Keep the full search and record holdout reuse. Challenge the winner on a different generator. Fresh seeds alone only test the same model.
+## Completed priority 1 · Assumptions most likely to reverse a finding
 
-## Priority 2 · Test different economic and trading mechanisms
+The [review record](reviews/2026-12-18-methods.md) gives revisions and independent challenges. These checks establish how the alternatives behave under their stated inputs. The Rust research modules are opt-in. The regular generator and saved-plan defaults remain the controls.
 
-- [ ] Compare prescribed GDP, inflation and rate paths with conditional forecasts. Separate demand and supply regimes, feedback and reverse stress tests. Specify the loss threshold before finding a path that crosses it.
-- [ ] Separate physical hazards, transition costs and joint scenarios. Add geography, supplier links, output-dependent emissions and demand response to pass-through one mechanism at a time.
-- [ ] Compare a trading benchmark to the fixed-share market. Vary lag, rebalance dates, signal availability, opening and terminal conventions. Add separate probes for liquidity, spread, impact and slippage, then dividends and splits.
-- [ ] Compare weighting methods, free float and group caps with specific published rules, dates, benchmark membership and small worked cases. Keep replication claims bounded by the available data.
-- [ ] For each method, record the primary source page or equation, units, local simplification, adverse case and an independent numerical check. Use the paper links and qualifications in the scenario review.
+- [x] Compare [one-for-one and fitted sales growth](research/india-sales.md) on withheld observations. Check transformations, reporting lags and errors. On a [common fictional price path](research/macro-paths.md), compare the two sales routes with a direct asset-factor model. The empirical sales panel alone cannot rank asset returns.
+- [x] Compare [surprise, anticipated, temporary and permanent charges](research/stress.md), discounted bills versus fixed multiples, the equity floor, permanent exit, cash recovery and reinvestment.
+- [x] Extend [stock, fee and phase attribution](research/attribution.md) to saved studies. Check seeds, phase boundaries, units, replay and regeneration. Test both defensive fee checks on real files.
+- [x] [Declare an effect, precision and budget](research/selection.md), retain all candidates and holdout histories, check reuse and challenge the frozen winner under alternative shocks. Preserve the negative result and the missed precision target.
+
+## Completed priority 2 · Economic and trading mechanisms
+
+- [x] Compare [prescribed and conditional macro paths](research/macro-paths.md) with demand, supply, feedback and a predeclared reverse stress threshold.
+- [x] Separate [physical damage, transition costs and their interaction](research/stress.md). Vary location, one supplier link, emissions intensity and price-sensitive demand.
+- [x] Compare a [trading benchmark and fixed shares](research/execution.md), lags, dated reports, review dates, opening and closing rules, liquidity limits, spread, impact, slippage, dividends and splits.
+- [x] Check [weights, free float, dated parent membership and group caps](research/execution.md) against published rule examples. Use fictional members. The exercises reproduce selected arithmetic only.
+- [x] Standardise [review of every new or changed method](research/method-review.md). Link the claim to a numbered source, assumptions, units, an expected number, a counterexample, a check and a review decision. Verify the [register](research/methods.json) in CI.
 
 ## Priority 3 · Improve maintenance, handoff and release
 

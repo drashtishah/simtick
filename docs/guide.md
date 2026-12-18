@@ -36,6 +36,7 @@ Run `simtick history --details` to find an experiment by its question, version a
 | --- | --- |
 | `simtick reproduce ID` | Run the saved plan again with the same seeds. The new ID links back to its source. |
 | `simtick compare LEFT RIGHT` | See which inputs, market files and results changed. The difference between effects uses right minus left in the primary measure's units. |
+| `simtick attribution --run ID` | Explain net returns by seed, holding, fee and phase. Add `--against SECOND_ID` for the change in effect from the first saved study to the second. See [attribution](research/attribution.md). |
 | `simtick archive ID` | Verify a separate copy of the evidence and findings outside the default working folder. The original stays in place. |
 
 ## Try a different question
@@ -51,6 +52,20 @@ Run `simtick history --details` to find an experiment by its question, version a
 | `simtick schema` | Input types and supported rules for an agent writing a new plan |
 
 Read the [64-history experiment](../docs/lessons/cost-sensitivity.md) to see how to test two interacting assumptions. The [research index](../docs/research/README.md) connects the models, decisions and limits to publications.
+
+## Check an alternative assumption
+
+The [method review](research/method-review.md) gives the procedure and a worked decision. The [macro](research/macro-paths.md), [valuation and climate](research/stress.md) and [execution](research/execution.md) experiments use separate Rust APIs. Their integration tests are runnable examples. The extra inputs stay outside the ordinary CLI plan schema. A saved study can use the attribution command above.
+
+```sh
+cargo test --locked --test macro_paths --test stress --test execution --test attribution
+cargo build --locked
+python3 verification/india_sales.py
+python3 verification/selection.py --check
+python3 verification/methods.py
+```
+
+The [Indian sales comparison](research/india-sales.md) runs offline. The [selection check](research/selection.md) exercises the design without sampling. With an existing search project, use `python3 verification/selection.py --project PATH --audit` to verify retained searches and scan for holdout reuse. Omitting both `--check` and `--audit` starts a new study with a fresh holdout. Specify the budget and stopping rule first.
 
 ## What the first model assumes
 
@@ -69,6 +84,10 @@ The included inputs are illustrative. Simulated frequencies describe this model.
 | Scoring formulas, selection, caps or trading | [Portfolio decisions](../src/backtest/README.md) |
 | Fee rates, weights, portfolio value and returns | [Units](../src/units.rs) |
 | Which comparisons are valid | [Experiment validation](../src/experiment.rs) |
+| Macroeconomic paths and transmission | [Quarterly paths](../src/macro_paths.rs) |
+| Policy timing, distress and operating exposures | [Stress diagnostics](../src/stress.rs) |
+| Trading conventions and index membership | [Dated execution](../src/execution.rs) |
+| Contributions across saved studies | [Attribution](../src/cli/attribution.rs) |
 | Metric definitions and sampling uncertainty | [Analysis](../src/analysis/README.md) |
 | CLI, evidence and review prompts | [Agent workflow](../src/cli/README.md) |
 

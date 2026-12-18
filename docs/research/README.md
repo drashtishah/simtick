@@ -2,8 +2,16 @@
 
 The [initial market question](synthetic-markets.md) distinguishes the scenario, random surprises and calculated quantities. These follow-up notes identify which published ideas the implementation uses, which assumptions are illustrative, and which questions remain open.
 
+Start a new assumption with the [method review procedure](method-review.md). The [register](methods.json) links the reasoning to tests and the [latest review](../reviews/2026-12-18-methods.md) records challenges and results.
+
 | Question | What to check in Simtick |
 | --- | --- |
+| [Which method estimates Indian sales more accurately?](india-sales.md) | Compare output growth with fitted sensitivities, test lagged inputs and check release dates. |
+| [Can the same GDP shock cause different losses?](macro-paths.md) | Compare prescribed and conditional paths, sales and asset-factor routes, regimes and reverse stress. |
+| [What if investors know the policy in advance?](stress.md) | Vary timing, exit and recovery. Separate a flood, supplier exposure, emissions and pass-through. |
+| [When does a benchmark trade?](execution.md) | Check dated membership, reports, caps, liquidity, costs and corporate actions. |
+| [What drove this saved return?](attribution.md) | Reconcile holdings, compounding and fee differences by phase and seed. |
+| [Does the chosen cap clear a meaningful hurdle?](selection.md) | Fix the seed budget, challenge the decision in a second model and check holdout reuse. |
 | [How does a carbon charge reach the share price?](scenarios-and-valuation.md) | Exposure, pass-through, growth, common shocks, fixed valuation multiples and the floor. Compare the cost base with the one used in MSCI Climate VaR. |
 | [What if the same market loss hits different industries?](../reviews/2026-12-18-scenarios.md) | Compare common and industry sales shocks, the 40% cap and alternative ways of connecting macroeconomic scenarios to companies. |
 | [Which firms bear a common contraction?](sector-sensitivity.md) | Compare one-for-one sales growth with hypothetical industry sensitivities, including matched market losses. |

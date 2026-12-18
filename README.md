@@ -9,6 +9,7 @@ Change one rule at a time. Run the original strategy and the new one through the
 - **Plan a test.** `simtick capabilities` lists available commands. `simtick schema` shows which inputs the engine accepts.
 - **Catch mistakes.** `simtick validate plan.json` flags a strategy comparison that changes more than one rule. Errors include a hint for fixing the problem.
 - **Follow the evidence.** Results come back as JSON with suggested next commands. An agent can inspect a trade, replay a saved run or pick up where another agent left off.
+- **Explain returns.** `simtick attribution --run ID` shows which positions and fees contributed to a saved result in each phase.
 
 ## Run your first experiment
 
@@ -22,5 +23,7 @@ cargo build --locked --release
 This example tests whether limiting each stock to 40% spreads the money more evenly across four companies.
 
 [Getting started](docs/guide.md) · [Agent workflow](src/cli/README.md) · [Model assumptions](docs/research/README.md)
+
+Before changing an economic or statistical rule, follow the [method review](docs/research/method-review.md). See [current priorities and results](docs/roadmap.md) for the experiments and their limits.
 
 [Why am I building Simtick?](https://youtu.be/xSt7gUmi-CI) · [YouTube playlist](https://www.youtube.com/playlist?list=PLNFjZcL79bDY)
