@@ -129,3 +129,9 @@ The manifest checks for accidental edits. It is unsigned and cannot authenticate
 A rejected static plan writes nothing. If the simulation fails after validation, its folder goes under `failures/ID` with a failure record. `history` lists markers. `status` checks that the failure names this run and contains a structured error. Failed attempts have no completed manifest, so these checks cannot detect every edit. An interrupted process can leave a hidden pending folder that is excluded from history. A retry creates a new attempt.
 
 The plan input limit is 8 MiB. Up to 10,000 distinct seeds are handled one at a time, each with at most one million company observations including opening. Each pair lives in memory, and detailed output grows with every path. Try a few seeds and inspect storage before starting a large batch.
+
+## Review one perspective at a time
+
+Read `review_sequence` from `simtick capabilities` in order. These are tasks for independent reviewers. The CLI lists them and does not contact a model. For a run, give each reviewer the question, project, run ID and `review --run ID --blind`. For code, pin the revision, files and tests. Use the same baseline before showing anyone the other findings.
+
+Ask for a number with units, a file or equation, a way to check it and a result that would disprove the claim. Verify disagreements independently. After a change, record the new revision and repeat the affected checks. For `answer`, use the saved question ID and put the role in `reviewer`. The sequence leaves the stored question set and its version unchanged.

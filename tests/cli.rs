@@ -410,6 +410,27 @@ fn machine_guidance_exposes_review_checks_and_safe_seed_handling() {
             .contains("--regenerate")
     );
     assert!(info["review_lenses"]["skeptic"].is_string());
+    let reviews = info["review_sequence"].as_array().unwrap();
+    let roles: Vec<_> = reviews
+        .iter()
+        .map(|step| {
+            assert!(!step["task"].as_str().unwrap().trim().is_empty());
+            step["role"].as_str().unwrap()
+        })
+        .collect();
+    assert_eq!(
+        roles,
+        [
+            "model_validator",
+            "numerical_analyst",
+            "simulation_statistician",
+            "performance_analyst",
+            "portfolio_operations",
+            "rust_maintainer",
+            "systems_architect",
+            "research_director",
+        ]
+    );
     assert!(
         info["design"]["limits"]
             .as_str()

@@ -52,6 +52,16 @@ pub(super) fn capabilities() -> Value {
         "timing": "Fully invested long only, free NAV 1 at month 0. Earn prior holdings' price returns before resetting at multiples of rebalance_months using signals from signal_lag_months earlier (default 0). The initial allocation always uses month 0. Hold until a scheduled close has enough history. Weights drift between decisions. No dividends, taxes, slippage or liquidation.",
         "cost": "Even a scheduled final reset costs pre_nav × turnover × cost_bps / 10000. One-way turnover = half the sum of absolute weight trades. 0 <= cost_bps < 10000.",
         "precision_limits":"Check earnings near break-even and near the valuation floor. With all noise scales zero the generator carries sales rounding residuals across months and can report growth_precision near break-even. The generator allows eight binary64 epsilons of the larger annual flow plus half an input step in partial pass-through times the gross bill. Unresolved comparisons of returns or fees can fail with analysis_precision. For saved comparisons read precision_warning before interpreting a difference. Review attribution_warning on inspected closes.",
+        "review_sequence": [
+            {"role":"model_validator","task":"Trace sales through earnings to price. Change one exposure and check an unaffected company on identical draws."},
+            {"role":"numerical_analyst","task":"Construct a known break-even path. Perturb the charge on both sides and inspect eligibility as well as price."},
+            {"role":"simulation_statistician","task":"Rebuild paired differences by seed and their standard error. Challenge the selection on fresh histories."},
+            {"role":"performance_analyst","task":"Reconcile one close from opening holdings through price returns and fees. Separate fees paid from compounded wealth lost."},
+            {"role":"portfolio_operations","task":"Trace a signal to its fill and next return, if any. Add just the last fee back to final NAV to isolate its effect."},
+            {"role":"rust_maintainer","task":"Trace one assumption to its owner, public inputs and tests. Try a change that should fail one independent check."},
+            {"role":"systems_architect","task":"Follow a saved study across a version change. Distinguish verification, replay and regeneration and test an interrupted write."},
+            {"role":"research_director","task":"State the narrowest supported claim, a counterexample to a stronger one and the next missing control."}
+        ],
         "review_lenses":{
             "skeptic":"Construct a matched null or counterexample. Recompute the primary effect independently, check floors, timing, fees and near ties.",
             "research_director":"Name the strongest defensible claim, the result that could reverse it and the evidence missing for a stronger claim. Separate concentration from performance and loss from underperformance.",
