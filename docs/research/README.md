@@ -6,6 +6,7 @@ The [initial market question](synthetic-markets.md) distinguishes the scenario, 
 | --- | --- |
 | [How does a carbon charge reach the share price?](scenarios-and-valuation.md) | Exposure, pass-through, growth, common shocks, fixed valuation multiples and the floor. Compare the cost base with the one used in MSCI Climate VaR. |
 | [What if the same market loss hits different industries?](../reviews/2026-12-18-scenarios.md) | Compare common and industry sales shocks, the 40% cap and alternative ways of connecting macroeconomic scenarios to companies. |
+| [How do extremes and persistence differ?](return-diagnostics.md) | Compare a monthly shuffle to a quarterly shuffle at equal log variance and check the effect of the price floor. |
 | [What does the portfolio comparison measure?](portfolio-methods.md) | Cascading caps, announcement and trade timing, one-way turnover, costs, drawdown and concentration. |
 | [How much evidence does a simulation provide?](controlled-experiments.md) | Pairing, Monte Carlo uncertainty, sensitivity to assumptions, search bias and what fresh seeds can establish. |
 | [How can another agent check the analysis?](reproducibility.md) | Evidence preservation, independent review, failure handling and tests of the tests. |
