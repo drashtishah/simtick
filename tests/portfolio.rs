@@ -478,3 +478,29 @@ fn same_market_loss_different_industries() {
         close(capped - control, expected_bp / 10_000.);
     }
 }
+
+#[test]
+fn a_lag_can_cost_only_the_last_rebalance() {
+    // Both portfolios hold the original shares through the last price move.
+    // Only the stale signal sells B to return A to its prior 75% weight.
+    let market = history(&[&[1., 1.], &[1.5, 0.5], &[0.5, 1.5]]);
+    for lag in [0, 1] {
+        for fee in [0., 100.] {
+            let rule = Strategy {
+                rebalance_months: 2,
+                signal_lag_months: lag,
+                cost_bps: BasisPoints::new(fee),
+                ..Strategy::default()
+            };
+            let path = run(&market, &rule).unwrap();
+            let last = &path.records[2];
+            assert_eq!(last.signal_month, Some(2 - lag));
+            close(last.pre_nav.value(), 1.);
+            close(last.pre_weights["S0"].value(), 0.25);
+            close(last.turnover.value(), if lag == 1 { 0.5 } else { 0. });
+            let expected_fee = if lag == 1 && fee == 100. { 0.005 } else { 0. };
+            close(last.cost.value(), expected_fee);
+            close(last.nav.value(), 1. - expected_fee);
+        }
+    }
+}
