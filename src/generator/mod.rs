@@ -39,6 +39,33 @@ pub struct Stock {
     pub company_shock: f64,
 }
 
+// Use the same annual flow tolerance for generated stocks and stress diagnostics.
+pub(crate) fn annual_earnings(
+    earnings_before_carbon: f64,
+    gross_carbon_bill: f64,
+    pass_through: f64,
+) -> (f64, f64) {
+    let carbon_cost = gross_carbon_bill * (1.0 - pass_through);
+    // Tiny cancellation residues can change eligibility. Compare at the scale
+    // of the two annual flows, before dividing or multiplying by any multiple.
+    // Decimal pass-through is rounded on input. Half a step of that
+    // fraction acts on the entire carbon bill. Zero and full recovery are exact.
+    let pass_through_rounding_bound = if pass_through > 0.0 && pass_through < 1.0 {
+        (pass_through.next_up() - pass_through) * 0.5
+    } else {
+        0.0
+    };
+    let tolerance = 8.0 * f64::EPSILON * earnings_before_carbon.max(carbon_cost)
+        + gross_carbon_bill * pass_through_rounding_bound;
+    let net_earnings = earnings_before_carbon - carbon_cost;
+    let earnings = if net_earnings.abs() <= tolerance {
+        0.0
+    } else {
+        net_earnings
+    };
+    (earnings, tolerance)
+}
+
 /// Investors capitalize the current annual run rate until new information arrives.
 fn value_company(
     company: &Company,
@@ -51,24 +78,17 @@ fn value_company(
     let gross_carbon_bill = company.tonnes * frame.carbon_price;
     let carbon_cost = gross_carbon_bill * (1.0 - company.pass_through);
     let earnings_before_carbon = revenue * company.margin;
-    // Tiny cancellation residues can change eligibility. Compare at the scale
-    // of the two annual flows, before dividing or multiplying by any multiple.
-    // Decimal pass-through is rounded on input. Half a step of that
-    // fraction acts on the entire carbon bill. Zero and full recovery are exact.
-    let pass_through_rounding_bound = if company.pass_through > 0.0 && company.pass_through < 1.0 {
-        (company.pass_through.next_up() - company.pass_through) * 0.5
-    } else {
-        0.0
-    };
-    let tolerance = 8.0 * f64::EPSILON * earnings_before_carbon.max(carbon_cost)
-        + gross_carbon_bill * pass_through_rounding_bound;
-    let net_earnings = earnings_before_carbon - carbon_cost;
+    let (earnings, tolerance) = annual_earnings(
+        earnings_before_carbon,
+        gross_carbon_bill,
+        company.pass_through,
+    );
     // Compensating the arithmetic cannot restore decimal input digits.
     // Stop if a half-step perturbation of past growth inputs could erase
     // a nonzero sign. Leave ordinary zero classifications unchanged.
     if carbon_cost > 0.0
-        && net_earnings.abs() > tolerance
-        && net_earnings.abs() <= growth_sensitivity * earnings_before_carbon
+        && earnings != 0.0
+        && earnings.abs() <= growth_sensitivity * earnings_before_carbon
     {
         return Err(Error::new(
             "growth_precision",
@@ -77,11 +97,6 @@ fn value_company(
             "Check the break-even calculation independently and bracket it with lower and higher charges",
         ));
     }
-    let earnings = if net_earnings.abs() <= tolerance {
-        0.0
-    } else {
-        net_earnings
-    };
     let equity_value_before_floor = earnings * company.pe;
     let equity_floor = company.revenue * company.margin * company.pe * 0.01;
     let equity_value = equity_value_before_floor.max(equity_floor);
