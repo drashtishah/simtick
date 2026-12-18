@@ -25,6 +25,8 @@ Reviews were local. Automatic approval review had rejected sharing unpublished c
 
 ## Joint markets and USD accounting
 
+[Reviewed 0.8.0 engine, tests and fixes](https://github.com/drashtishah/simtick/commit/87c25c30adc4e70b58a562cfa050877a2903990b) · Build source SHA-256 `b548c2a4925b534e9ff82d41e7118492257898c99e219a4f8ad7b3b838d08ceb`
+
 [Industry checks and protocol](https://github.com/drashtishah/simtick/commit/4f14cbbefcfc70280f0fa5144fd1be5c96c98b24) preceded the engine checkpoint. The new [country_factors and fx_translation](../research/international.md) records cover the one-factor construction and the unhedged identity. The claim concerns implementation under stated assumptions. The historical sector studies supply no FX estimates, fitted firm responses or dependence coefficients.
 
 - **Model validation.** One reader built a flat local sales control for two euro firms and verified the two successive portfolio returns by hand. Another recomputed Forge at seed 7 with opposite unit loadings for Germany and EUR, no residual sector or company shocks and a $100 charge. Sales of $4,973,081.25 and a price of $11.455395 matched. A fresh systems reviewer independently recalculated all 52 stock observations for the original seed 7 example. The maximum relative difference was below 9 × 10⁻¹⁶.

@@ -2,11 +2,14 @@
 
 The [initial market question](synthetic-markets.md) distinguishes the scenario, random surprises and calculated quantities. These follow-up notes identify which published ideas the implementation uses, which assumptions are illustrative, and which questions remain open.
 
-Start a new assumption with the [method review procedure](method-review.md). The [register](methods.json) links the reasoning to tests and the [latest review](../reviews/2026-12-18-methods.md) records challenges and results.
+Start a new assumption with the [method review procedure](method-review.md). The [register](methods.json) links the reasoning to tests and the [international review](../reviews/2026-12-18-international.md) records challenges and results.
 
 | Question | What to check in Simtick |
 | --- | --- |
 | [Which part of a worldwide scenario comes from data?](worldwide.md) | Check WDI coverage, mean log growth, shared shocks, provenance and cumulative stress. |
+| [How do several economies reach one portfolio?](international.md) | Check demand exposures, common innovations, home currencies and USD returns. |
+| [Does industry production track sales?](euro-sales.md) | Test same-quarter and lagged inputs for eight European economies. |
+| [Does a fitted GDP response improve on GDP itself?](sector-output.md) | Compare three sectors in 173 complete economies. |
 | [Which method estimates Indian sales more accurately?](india-sales.md) | Compare output growth with fitted sensitivities, test lagged inputs and check release dates. |
 | [Can the same GDP shock cause different losses?](macro-paths.md) | Compare prescribed and conditional paths, sales and asset-factor routes, regimes and reverse stress. |
 | [What if investors know the policy in advance?](stress.md) | Vary timing, exit and recovery. Separate a flood, supplier exposure, emissions and pass-through. |
@@ -27,4 +30,4 @@ Start a new assumption with the [method review procedure](method-review.md). The
 2. The [MSCI stress example](https://www.msci.com/research-and-insights/blog-post/macro-scenarios-in-focus-assessing-portfolio-resilience-to-ai-and-geopolitical-risks) combines macro assumptions with views about transmission across industries. Simtick's starting model has a common sales trend, industry shocks and distinct firm exposures. It lacks an estimated macro model. Calling a phase a recession does not calibrate that model.
 3. A single control comparison isolates the declared change at fixed assumptions. A second comparison can show whether that effect depends on a different assumption. The [cost interaction lesson](../lessons/cost-sensitivity.md) uses the same histories for both pairs.
 
-The notes link to source documents and articles. The [public WDI extract](worldwide.md#source-and-coverage) and [Indian sector observations](india-sales.md) contain economic inputs. The project includes no proprietary index constituents or historical stock return series.
+The notes link to source documents and articles. The [public WDI extract](worldwide.md#source-and-coverage), [Indian sector observations](india-sales.md), [Eurostat panel](euro-sales.md) and [sector output panel](sector-output.md) contain economic inputs. The project includes no proprietary index constituents or historical stock return series.

@@ -33,6 +33,12 @@ Keep the fictional default or choose one of [199 economy profiles and 48 aggrega
 ./target/release/simtick example cap --mode stress --economy USA --phase 2 --loss-pct 25 | ./target/release/simtick run -
 ```
 
+For a [multi-country portfolio](docs/research/international.md), try four fictional companies with US, German and Japanese demand. Inspect local prices, currency moves and the combined USD result. The FX paths, correlations and sales exposures are hypothetical.
+
+```sh
+./target/release/simtick example international | ./target/release/simtick run -
+```
+
 [Getting started](docs/guide.md) · [Agent workflow](src/cli/README.md) · [Model assumptions](docs/research/README.md)
 
 Before changing an economic or statistical rule, follow the [method review](docs/research/method-review.md). See [current priorities and results](docs/roadmap.md) for the experiments and their limits.
