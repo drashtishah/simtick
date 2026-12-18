@@ -520,5 +520,45 @@
     "limit": "A chosen scenario has no estimated frequency. Prices can respond differently",
     "review": "docs/reviews/2026-12-18-worldwide.md",
     "digest": "b3216bf3435e549315b307cdd08d4c19fdc3d9ec27e79d9bcab9bd6c4fa4d162"
+  },
+  {
+    "id": "euro_sales",
+    "question": "Does same-quarter industry production track deflated sales better than GDP?",
+    "note": "docs/research/euro-sales.md",
+    "source": "Eurostat short-term business statistics, §§3.4 and 18.6",
+    "units": "Year-on-year percent growth and mean absolute error in percentage points",
+    "assumption": "Use turnover divided by matching producer prices as a sales volume proxy",
+    "control": "Same-quarter GDP and training mean on 16 withheld quarters",
+    "expected": "From base 100, turnover 121 and prices 110 imply 10% volume growth. GDP at 103 misses by 7 points",
+    "adverse": "Lagging production loses the pooled advantage. Production and turnover may share inputs",
+    "check": "verification/euro_sales.py#check",
+    "files": [
+      "verification/euro_sales.csv",
+      "verification/euro_sales.py"
+    ],
+    "verdict": "Keep same-quarter production as a candidate for further testing after 22 of 23 wins",
+    "limit": "Eight European economies, overlapping industries and revised data cannot establish predictive power",
+    "review": "docs/reviews/2026-12-18-international.md",
+    "digest": "152df7f971fb1892ea58bcac8f13d670fb2156495bf5deb16d29b7be0011440e"
+  },
+  {
+    "id": "sector_output",
+    "question": "Does a separate historical GDP slope improve estimates of sector output?",
+    "note": "docs/research/sector-output.md",
+    "source": "World Bank WDI, WDISeries.csv rows 651, 660, 679 and 728",
+    "units": "Annual real growth in percent and mean absolute error in percentage points",
+    "assumption": "Fit a through-zero slope for each complete economy and sector in 2015–20",
+    "control": "Same-year GDP and training mean in 2021–24",
+    "expected": "Slope 2.2 gives 0.45 points of error against GDP at 2.75 and the mean at 4.25 on the fictional holdout",
+    "adverse": "Removing Guyana reverses the small advantage over GDP",
+    "check": "verification/sector_output.py#check_controls",
+    "files": [
+      "verification/sector_output.csv",
+      "verification/sector_output.py"
+    ],
+    "verdict": "Reject automatic fits. The gain of 0.057 points and 193 of 519 wins fail both thresholds",
+    "limit": "Real value added differs from sales. The complete-case panel and later revisions limit inference",
+    "review": "docs/reviews/2026-12-18-international.md",
+    "digest": "f26c6db664099e4d4fea8feb12b511dd203fc8baa08524436d27efebb39a8e11"
   }
 ]
