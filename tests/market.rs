@@ -220,3 +220,145 @@ fn equality_at_the_floor_does_not_raise_a_warning() {
         assert!(kiln.equity_value >= 28.8);
     }
 }
+
+#[test]
+fn the_same_price_can_hide_a_sales_loss_or_a_carbon_bill() {
+    let mut s = example();
+    s.noise.market = 0.;
+    s.noise.sector = 0.;
+    s.noise.company = 0.;
+    s.phases.truncate(1);
+    s.phases[0].months = 1;
+    // (monthly sales growth, dollars/tonne, annual sales, absorbed bill,
+    //  Kiln price, Thread price). Thread emits no carbon.
+    for (growth, rate, sales, cost, kiln_price, thread_price) in [
+        (0., 0., 10_000_000., 0., 24., 10.),
+        (-0.02, 0., 9_800_000., 0., 23.52, 9.8),
+        (0., 50., 10_000_000., 40_000., 23.52, 10.),
+        (-0.02, 50., 9_800_000., 40_000., 23.04, 9.8),
+    ] {
+        s.phases[0].monthly_growth = growth;
+        s.phases[0].carbon_price = rate;
+        let history = generate(&s, 7).unwrap();
+        let stocks = &history.frames[1].stocks;
+        let kiln = stocks.iter().find(|s| s.id == "kiln").unwrap();
+        let thread = stocks.iter().find(|s| s.id == "thread").unwrap();
+        assert_eq!((kiln.revenue, kiln.carbon_cost), (sales, cost));
+        assert!(!kiln.floor_applied && !thread.floor_applied);
+        assert!((kiln.price - kiln_price).abs() < 1e-12);
+        assert!((thread.price - thread_price).abs() < 1e-12);
+    }
+}
+
+#[test]
+fn reciprocal_growth_cannot_buy_a_break_even_company() {
+    use simtick::backtest::{Strategy, run};
+    let mut s = example();
+    s.companies
+        .retain(|c| matches!(c.id.as_str(), "kiln" | "thread"));
+    s.noise.market = 0.;
+    s.noise.sector = 0.;
+    s.noise.company = 0.;
+    let strategy: Strategy =
+        serde_json::from_str(r#"{"weighting":{"score":"earnings"},"cap":0.5,"cost_bps":0}"#)
+            .unwrap();
+    // 1.024 = 128/125, followed by 125/128 for just as long.
+    s.phases[0].monthly_growth = 0.024;
+    s.phases[1].monthly_growth = -0.0234375;
+    s.phases[1].carbon_price = 0.;
+    s.phases[2].months = 2;
+    s.phases[2].monthly_growth = 0.;
+    for n in [90, 900] {
+        s.phases[0].months = n;
+        s.phases[1].months = n;
+        // Kiln absorbs the bill on 800 tonnes. One cent changes profit by $8.
+        for (tax, expected) in [
+            (2500., 0.),
+            (2499.99, 8.),
+            (2500.01, -8.),
+            (2500. - 1e-10, 8e-8),
+        ] {
+            s.phases[2].carbon_price = tax;
+            let market = generate(&s, 7).unwrap();
+            let first_tax = 2 * n as usize + 1;
+            let kiln = &market.frames[first_tax].stocks[0];
+            assert_eq!(kiln.price, 0.24);
+            if expected == 0. {
+                assert_eq!(kiln.earnings, 0.);
+            }
+            assert!((kiln.earnings - expected).abs() < 3e-9);
+            let account = run(&market, &strategy);
+            if expected > 0. {
+                assert_eq!(
+                    account.unwrap().records[first_tax].weights["kiln"].value(),
+                    0.5
+                );
+            } else {
+                assert!(account.unwrap_err().message.contains("Only 1 eligible"));
+            }
+        }
+    }
+}
+
+#[test]
+fn small_sales_gains_survive_a_phase_boundary() {
+    let mut s = example();
+    s.noise.market = 0.;
+    s.noise.sector = 0.;
+    s.noise.company = 0.;
+    s.phases.truncate(2);
+    for phase in &mut s.phases {
+        phase.months = 8;
+        phase.monthly_growth = 2.0_f64.powi(-54);
+        phase.carbon_price = 0.;
+    }
+    let market = generate(&s, 7).unwrap();
+    // 16 steps at 2^-54 add about 8.88e-9 dollars per $10m. A rounded
+    // growth factor of one would erase every step.
+    assert_eq!(market.frames[16].stocks[0].revenue, 10_000_000.000_000_01);
+}
+
+#[test]
+fn uncertain_parsed_rates_do_not_turn_into_positive_scores() {
+    let mut s = example();
+    s.companies.truncate(1);
+    s.noise.market = 0.;
+    s.noise.sector = 0.;
+    s.noise.company = 0.;
+    // Decimal factors 32/25 and 25/32 are reciprocal, but binary 0.28
+    // stores a slightly higher rate. Repeating it amplifies that difference.
+    for (phase, (months, growth, tax)) in
+        s.phases
+            .iter_mut()
+            .zip([(90, 0.28, 0.), (90, -0.21875, 0.), (1, 0., 2500.)])
+    {
+        phase.months = months;
+        phase.monthly_growth = growth;
+        phase.carbon_price = tax;
+    }
+    let error = generate(&s, 7).unwrap_err();
+    assert_eq!(error.code, "growth_precision");
+    assert_eq!(error.field, "month[181].kiln");
+    s.phases[2].carbon_price = 2499.99;
+    let m = generate(&s, 7).unwrap();
+    assert!((m.frames[181].stocks[0].earnings - 8.).abs() < 1e-7);
+}
+
+#[test]
+fn growth_precision_covers_the_wider_step_below_negative_half() {
+    let mut s = example();
+    s.companies.truncate(1);
+    s.companies[0].revenue *= 2.0_f64.powi(30);
+    s.noise.market = 0.;
+    s.noise.sector = 0.;
+    s.noise.company = 0.;
+    s.phases.truncate(2);
+    s.phases[0].months = 30;
+    s.phases[0].monthly_growth = -0.5;
+    s.phases[1].months = 1;
+    s.phases[1].monthly_growth = 0.;
+    s.phases[1].carbon_price = 2499.999999999994;
+    // -0.50000000000000005 also rounds to -0.5, yet the decimal path
+    // ends with a loss. The binary path has a $4.66e-9 annual profit.
+    assert_eq!(generate(&s, 7).unwrap_err().code, "growth_precision");
+}

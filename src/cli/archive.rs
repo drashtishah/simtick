@@ -14,7 +14,7 @@ use std::{
 };
 
 pub(super) const ENGINE: &str = env!("CARGO_PKG_VERSION");
-const GENERATOR: &str = "annual-pe-v2";
+const GENERATOR: &str = "annual-pe-v3";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -155,9 +155,10 @@ impl<'a> Archive<'a> {
 pub(super) fn supported_build(engine: &str, generator: &str, build: Option<&Build>) -> bool {
     match engine {
         "0.2.0" => generator == "annual-pe-v1" && build.is_none(),
-        "0.2.1" | "0.3.0" | ENGINE => {
-            generator == GENERATOR && build.is_some_and(Build::well_formed)
+        "0.2.1" | "0.3.0" | "0.4.0" => {
+            generator == "annual-pe-v2" && build.is_some_and(Build::well_formed)
         }
+        ENGINE => generator == GENERATOR && build.is_some_and(Build::well_formed),
         _ => false,
     }
 }
@@ -198,7 +199,7 @@ pub(super) fn verify_selected(
         .try_exists()
         .map_err(|_| mismatch(lineage::FILE))?
     {
-        if !matches!(manifest.engine.as_str(), "0.3.0" | ENGINE) {
+        if !matches!(manifest.engine.as_str(), "0.3.0" | "0.4.0" | ENGINE) {
             return Err(mismatch(lineage::FILE));
         }
         expected.insert(lineage::FILE.into());
@@ -258,6 +259,15 @@ pub(super) fn require_current(manifest: &Manifest) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deterministic_sales_change_has_its_own_generator_version() {
+        let build = Build::current();
+        assert!(supported_build("0.4.0", "annual-pe-v2", Some(&build)));
+        assert!(!supported_build("0.4.0", "annual-pe-v3", Some(&build)));
+        assert!(!supported_build(ENGINE, "annual-pe-v2", Some(&build)));
+        assert!(supported_build(ENGINE, "annual-pe-v3", Some(&build)));
+    }
 
     #[test]
     fn only_writing_collects_checksums_but_replay_still_checks_the_bytes() {

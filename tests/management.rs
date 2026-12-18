@@ -235,6 +235,7 @@ fn a_030_reproduction_can_be_a_source_but_a_021_run_cannot_claim_lineage() {
     let file = work.path().join("runs").join(id).join("manifest.json");
     let mut manifest: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
     manifest["engine"] = json!("0.2.1");
+    manifest["generator"] = json!("annual-pe-v2");
     fs::write(file, manifest.to_string()).unwrap();
     let error = cli(work.path(), &["verify", "--run", id], false);
     assert_eq!(error["error"]["code"], "evidence_mismatch");
