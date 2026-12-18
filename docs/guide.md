@@ -81,6 +81,18 @@ python3 verification/methods.py
 
 The [Indian sales comparison](research/india-sales.md) runs offline. The [selection check](research/selection.md) exercises the design without sampling. With an existing search project, use `python3 verification/selection.py --project PATH --audit` to verify retained searches and scan for holdout reuse. Omitting both `--check` and `--audit` starts a new study with a fresh holdout. Specify the budget and stopping rule first.
 
+## Test a company exposure before using it
+
+Run the [ferry example](research/exposure.md) with a fictional driver, then use the same command on [Mexican airport traffic](research/airport-exposure.md).
+
+```sh
+cargo build --locked
+target/debug/simtick exposure --example | target/debug/simtick exposure -
+python3 verification/airport_exposure.py --input OMA | target/debug/simtick exposure -
+```
+
+Read `tests` to see which quarters drive the result. Compare `mae_pp.fitted` with `unit`, `previous` and `train_mean`. Smaller values mean less error in percentage points. Check how much `log_elasticity` moves when a training quarter is removed. A large coefficient can still lose to simply repeating recent growth. The command works offline and changes no simulation inputs.
+
 ## What the first model assumes
 
 Company identities, shares, margins, emissions and valuation multiples start from explicit inputs. Sales evolve monthly with market, sector and company shocks. A carbon bill reduces earnings after pass-through to customers. Equity value equals earnings times a fixed multiple, subject to a flagged floor. The model cannot simulate bankruptcy or anticipate future policy changes.

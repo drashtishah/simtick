@@ -18,9 +18,15 @@ Ordered from the [scenario evidence review](reviews/2026-12-18-scenarios.md) and
 - [x] Run [3,600 fresh pairs](research/persistence.md) at matched cumulative log variance and expected sales. The cap advantage fell 5.715 bp, short of the 10 bp decline threshold. Later monthly risks also changed.
 - [x] Support [partial rebalances](research/execution.md#what-if-only-part-of-the-order-fits) in the research account. Check amounts across holds, cancellation, fees, SEC spread observations and a dated split and dividend. See [independent checks](reviews/2026-12-18-validation.md).
 
+## Company activity and economic exposures in 0.10.0
+
+- [x] Add a reusable [conditional exposure check](research/exposure.md) and compare [two Mexican airport groups](research/airport-exposure.md) with initial and revised GDP. Prior passenger growth was closer overall.
+- [x] Separate [group pricing, volume and translation](research/price-bridge.md). Withhold the FX-only verdict where companies combine effects. Check dated [Japanese retail activity](research/asia-activity.md) and [UK and Irish make registrations](research/auto-demand.md). The proposed adjustments missed their thresholds.
+- [x] Record the [independent source, arithmetic and engine reviews](reviews/2026-12-18-exposure.md). Retain the existing defaults. These four panels are closed to tuning.
+
 ## Open research and engineering priorities
 
-1. **Expand independent sales evidence.** Obtain original price releases and firm reports for additional industries and regions. Freeze a fresh panel and compare initial releases with revisions. Separate operations, inflation and currency. Keep earlier holdouts closed to parameter selection.
+1. **Separate sales volume from currency translation.** Find firms with separately disclosed FX, scope, volume and price contributions and consistent regional coverage. Freeze a new panel, reporting dates and a later comparison before scoring. Require comparable registration definitions before a factory-new comparison.
 2. **Separate common currency and timing effects.** Compare the factor settings on a fresh window using a second quote currency to check shared dollar exposure. For persistence, add a timing control with identical quarterly endpoints. State which monthly risks and correlations are allowed to change.
 3. **Estimate the assumptions that matter.** Validate factor exposures, recovery, emissions, damage, supplier and demand parameters against independent observations before using them beyond sensitivity checks. A single conditional path gives no probability. Include more than one direction and check plausibility before interpreting reverse stress.
 4. **Check operational realism.** Compare dated exchange calendars, membership and notice dates with official examples. Test trade-size impact and fills against independent transaction records across liquidity levels. The SEC quote example alone cannot calibrate execution costs.

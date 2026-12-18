@@ -9,6 +9,7 @@ Change one rule at a time. Run the original strategy and the new one through the
 - **Plan a test.** `simtick capabilities` lists available commands. `simtick schema` shows which inputs the engine accepts.
 - **Catch mistakes.** `simtick validate plan.json` flags a strategy comparison that changes more than one rule. Errors include a hint for fixing the problem.
 - **Follow the evidence.** Results come back as JSON with suggested next commands. An agent can inspect a trade, replay a saved run or pick up where another agent left off.
+- **Test a proposed driver.** Use [`simtick exposure`](docs/research/exposure.md) to see whether fitting a company’s response beats three simple alternatives on later observations.
 - **Explain returns.** `simtick attribution --run ID` shows which positions and fees contributed to a saved result in each phase.
 
 ## Run your first experiment

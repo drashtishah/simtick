@@ -1,5 +1,18 @@
 # Check the saved numbers independently
 
+## Check company activity
+
+```sh
+cargo build --locked
+cargo test --locked --test exposure
+python3 verification/airport_exposure.py --binary target/debug/simtick
+python3 verification/auto_demand.py
+python3 verification/asia_activity.py
+python3 verification/price_bridge.py
+```
+
+All four checks use local snapshots and run without credentials. The [airports](../docs/research/airport-exposure.md) check compares the CLI with independent decimal calculations under two GDP vintages. The [registrations](../docs/research/auto-demand.md), [retail](../docs/research/asia-activity.md) and [group sales](../docs/research/price-bridge.md) checks use exact fractions. Each note lists source dates, scope and a worked example.
+
 ## Check the dated observations and paired experiment
 
 ```sh

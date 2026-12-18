@@ -2,10 +2,15 @@
 
 The [initial market question](synthetic-markets.md) distinguishes the scenario, random surprises and calculated quantities. These follow-up notes identify which published ideas the implementation uses, which assumptions are illustrative, and which questions remain open.
 
-Start a new assumption with the [method review procedure](method-review.md). The [register](methods.json) links the reasoning to tests and the [validation review](../reviews/2026-12-18-validation.md) records challenges and results.
+Start a new assumption with the [method review procedure](method-review.md). The [register](methods.json) links the reasoning to tests and the [company review](../reviews/2026-12-18-exposure.md) records challenges and results.
 
 | Question | What to check in Simtick |
 | --- | --- |
+| [How can I test a company response?](exposure.md) | Fit one slope in log units and compare later periods with three controls. |
+| [Can GDP explain airport traffic?](airport-exposure.md) | Check Mexican passengers at two operators, with initial and revised GDP. |
+| [Does the rest of the car market track a make?](auto-demand.md) | Remove each make from the national totals before testing UK and Irish registrations. |
+| [Does clothing inflation improve a sales estimate?](asia-activity.md) | Pair Japanese prices with customer growth at dated monthly cutoffs. |
+| [Can sales fall when prices and volumes rise?](price-bridge.md) | Reconcile three consumer groups and check what their currency disclosures include. |
 | [Can last quarter’s GDP predict wireless sales?](dated-sales.md) | Check earnings dates, price levels and GDP releases for two US issuers. |
 | [How much do the example correlations miss?](dependence.md) | Compare GDP and FX separately and challenge the regional model in two windows. |
 | [What changes in another account currency?](regional.md) | Check the quote direction, shared groups, carbon costs and portfolio returns. |
