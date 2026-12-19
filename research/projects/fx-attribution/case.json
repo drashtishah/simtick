@@ -1,0 +1,13 @@
+{
+  "question": "Did the shares fall, or did the euro rise?",
+  "source": "https://quant.stackexchange.com/questions/8057/how-to-adjust-local-currency-returns-to-us-eur-return",
+  "feature": 7,
+  "kind": "plan",
+  "data": "calibrated",
+  "check": {
+    "path": "variant_minus_control.mean",
+    "expected": 0.026429,
+    "tolerance": 5e-06
+  },
+  "challenge": "test_challenges.test_fx_attribution_reverses_eur_drift"
+}

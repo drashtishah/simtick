@@ -1,0 +1,13 @@
+{
+  "question": "Which report could the portfolio use at the close?",
+  "source": "https://quant.stackexchange.com/questions/81620/when-is-cashflow-data-available-exactly",
+  "feature": 1,
+  "kind": "vintages",
+  "data": "synthetic",
+  "check": {
+    "path": "vendor_minus_public_nav",
+    "expected": -0.45,
+    "tolerance": 1e-12
+  },
+  "challenge": "test_vintages.test_future_revision"
+}

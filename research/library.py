@@ -9,25 +9,26 @@ import subprocess
 import sys
 import tempfile
 
+if __package__:
+    from . import catalog
+else:
+    import catalog
+
 ROOT = Path(__file__).resolve().parents[1]
-PROJECTS = ROOT / "research" / "projects"
-# File names identify native Simtick declarations and the separate execution example.
-CASES = {
-    "earnings-yield": ("plan.json", "Is a value screen just a sector bet?"),
-    "signal-delay": ("plan.json", "Could we have acted on those margins yet?"),
-    "rebalance-cost": ("plan.json", "How much trading does a quarterly reset save?"),
-    "sector-shock": ("plan.json", "Does a name limit protect the book in a sector selloff?"),
-    "fx-attribution": ("plan.json", "Did the shares fall, or did the euro rise?"),
-    "passenger-proxy": (None, "Does GDP track Mexican passenger growth?"),
-    "capacity": ("window.json", "Can a larger account finish the same rebalance?"),
-    # Only draw a holdout once the other exercises have finished.
-    "rule-selection": ("search.json", "Does the winning cap survive fresh draws?"),
-}
+PROJECTS = catalog.PROJECTS
+require = catalog.require
+try:
+    CARDS = catalog.discover()
+except (OSError, ValueError) as exc:
+    if __name__ == "__main__":
+        sys.exit(f"Research library failed. {exc}")
+    raise
+CASES = {slug: (catalog.INPUT[c["kind"]], c["question"]) for slug, c in CARDS.items()}
+EXAMPLES = {"capacity", "vintages"}
 
 
-def require(ok, why):
-    if not ok:
-        raise ValueError(why)
+def kind(slug):
+    return CARDS[slug]["kind"]
 
 
 def binary(name):
@@ -35,7 +36,7 @@ def binary(name):
     require(profile in ("debug", "release"), "Choose SIMTICK_PROFILE=debug or release")
     base = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")) / profile
     path = base / (name + (".exe" if os.name == "nt" else ""))
-    require(path.is_file(), f"Missing {path}. Build simtick and the capacity example first.")
+    require(path.is_file(), f"Missing {path}. Build the required executables first.")
     return path.resolve()
 
 
@@ -71,11 +72,11 @@ def source(slug, replacement):
 
 
 def validate(slug, path):
-    if slug == "capacity":
-        return call(binary("examples/capacity"), path)
-    if slug == "passenger-proxy":
+    if kind(slug) in EXAMPLES:
+        return call(binary("examples/" + kind(slug)), path)
+    if kind(slug) == "exposure":
         return sim("exposure", path)
-    if slug == "rule-selection":
+    if kind(slug) == "search":
         return sim("search", path, "--validate")["resolved"]
     return sim("validate", path)["resolved"]
 
@@ -94,18 +95,25 @@ def describe(metric, row):
 
 
 def brief(slug, result):
-    if slug == "passenger-proxy":
+    if kind(slug) == "exposure":
         return [f"{result['series']} · {len(result['tests'])} test quarters · {result['scope']}",
                 "Mean absolute error in percentage points.",
                 ", ".join(f"{k} {v:.3f}" for k, v in result["mae_pp"].items())]
-    if slug == "capacity":
+    if kind(slug) == "vintages":
+        public, vendor = (result[s] for s in ("public", "vendor"))
+        first = next((p["fill_at"] for p, v in zip(public["decisions"], vendor["decisions"])
+                      if p["record"]["weights"] != v["record"]["weights"]), "none")
+        return [f"First different closing positions · {first}",
+                f"Final NAV from 1 · public {public['final_nav']:.6f} · vendor {vendor['final_nav']:.6f}",
+                f"Vendor minus public · {result['vendor_minus_public_nav']:+.6f} NAV"]
+    if kind(slug) == "capacity":
         lines = ["Signed cancellations in opening NAV units. Final NAV starts from one."]
         for key in ("small", "large"):
             acct = result[key]
             lines.append(f"{key} ({acct['opening_millions']:g} million) · "
                          f"cancelled {acct['month_1']['cancelled']} · final NAV {acct['final_nav']:.6f}")
         return lines
-    if slug == "rule-selection":
+    if kind(slug) == "search":
         metric = result["primary"]
         lines = [f"Discovery candidate {i} ({row['change']['field']} = "
                  f"{json.dumps(row['change']['variant'])}) · mean level {row['variant_mean']:.6f} · "
@@ -118,8 +126,8 @@ def brief(slug, result):
 def evidence(slug, folder, checked, record=None):
     """Re-read the engine's canonical files, including on verification. Never redraw a holdout."""
     project = folder / "project"
-    search = slug == "rule-selection"
-    if slug in ("capacity", "passenger-proxy"):
+    search = kind(slug) == "search"
+    if kind(slug) in (*EXAMPLES, "exposure"):
         return {}, {"result.json": checked}
     if record is None:
         output = sim("search" if search else "run", folder / "input.json", project=project)
@@ -145,14 +153,14 @@ def evidence(slug, folder, checked, record=None):
     return {"id": identifier, "run": run}, {"attribution.json": attribution, "result.json": report}
 
 
-def handle(slug, folder, checked, record=None):
+def handle(slug, folder, checked, record=None, case=None):
     refs, files = evidence(slug, folder, checked, record)
     if record is None:
         for name, value in files.items():
             (folder / name).write_bytes(encoded(value))
         if "run" in refs:
             project = folder / "project"
-            if slug == "rule-selection":
+            if kind(slug) == "search":
                 project = project / "searches" / refs["id"]
             blind = sim("review", "--run", refs["run"], "--blind", project=project)
             (folder / "blind.json").write_bytes(encoded(blind))
@@ -160,6 +168,9 @@ def handle(slug, folder, checked, record=None):
         for name, value in files.items():
             require(encoded(value) == (folder / name).read_bytes(), f"Changed {slug}/{name}")
     names = ["input.json", *files]
+    if case is not None:
+        catalog.check_result(case, files["result.json"])
+        names.append("case.json")
     if "run" in refs:
         names += ["planning.json", "blind.json"]
     refs["sha256"] = {n: digest(folder / n) for n in names}
@@ -184,23 +195,25 @@ def batch(out, names, replacement=None, verify=False):
     if verify:
         index = json.loads((out / "index.json").read_bytes())
         names = list(index["projects"])
-        require(index["format"] == 1 and names and set(names) <= CASES.keys(), "Unknown batch")
+        require(index["format"] in (1, 2) and names and set(names) <= CASES.keys(), "Unknown batch")
     else:
+        catalog.outside_projects(out)
         out.mkdir(parents=True, exist_ok=False)
-        index = {"format": 1, "projects": {}, "custom_input": bool(replacement)}
+        index = {"format": 2, "projects": {}, "custom_input": bool(replacement)}
     capabilities = sim("capabilities")
     engine = {"version": capabilities["engine"], **capabilities["build"]}
-    if "capacity" in names:
-        # The CLI's source hash excludes examples. Preserve the exact second executable.
-        engine["capacity_binary_sha256"] = digest(binary("examples/capacity"))
+    # The CLI build ID excludes examples. Pin each additional executable.
+    for example in sorted(EXAMPLES.intersection(map(kind, names))):
+        engine[example + "_binary_sha256"] = digest(binary("examples/" + example))
     if verify:
         require(index["engine"] == engine, "Use the recorded engine build to check this batch")
     else:
         index["engine"] = engine
-    lines = ["# Simtick research results", "",
-             "Paired changes are variant minus control. Positive drawdown means a deeper loss. "
-             "MC SE measures simulation uncertainty only. Discovery levels use raw metric units. "
-             "All portfolios are fictional. The bundled passenger study uses observed data.", ""]
+    intro = ("Paired changes are variant minus control. Positive drawdown means a deeper loss. "
+             "MC SE measures simulation uncertainty only. Discovery levels use raw metric units.")
+    if index["format"] == 1:
+        intro += " All portfolios are fictional. The bundled passenger study uses observed data."
+    lines = ["# Simtick research results", "", intro, ""]
     if index["custom_input"]:
         lines += ["Custom input. The original brief’s expectations may no longer apply.", ""]
     # Fail on missing tools or invalid inputs before spending any discovery or holdout paths.
@@ -215,12 +228,31 @@ def batch(out, names, replacement=None, verify=False):
         else:
             record = None
             checked = prepared[slug]
-        refs, details = handle(slug, folder, checked, record)
+        case = None
+        if index["format"] == 2 and not index["custom_input"]:
+            path = folder / "case.json"
+            if not verify:
+                path.write_bytes(encoded(CARDS[slug]))
+            require(not verify or digest(path) == record["sha256"]["case.json"],
+                    f"Changed research declaration in {slug}")
+            case = json.loads(path.read_bytes())
+            catalog.validate(case)
+            require(case["kind"] == kind(slug), "Changed project kind")
+        refs, details = handle(slug, folder, checked, record, case)
         index["projects"][slug] = refs
         labels = [f"[Input]({slug}/input.json)", f"[Result]({slug}/result.json)"]
         if "run" in refs:
             labels += [f"[Attribution]({slug}/attribution.json)", f"[Blind review]({slug}/blind.json)"]
         title = slug if index["custom_input"] else f"{slug} · {CASES[slug][1]}"
+        if index["format"] == 2:
+            label = catalog.LABELS[case["data"] if case else "custom"]
+            if case:
+                title = f"{slug} · {case['question']}"
+                label += f" · Feature {case['feature']} · [Question source]({case['source']})"
+                labels.append(f"[Declaration]({slug}/case.json)")
+                details.append(f"Regression passed · {case['check']['path']} "
+                               f"within {case['check']['tolerance']:g} of {case['check']['expected']}")
+            details.insert(0, label)
         lines += [f"## {title}", "", *[f"- {line}" for line in details], "", " · ".join(labels), ""]
         print(slug, refs.get("id", ""))
         for line in details:
@@ -240,6 +272,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("list")
+    draft = actions.add_parser("draft", help="Start a paired question outside the reviewed library")
+    draft.add_argument("slug")
+    draft.add_argument("--from", dest="template", choices=[n for n in CASES if kind(n) == "plan"],
+                       required=True)
+    draft.add_argument("--question", required=True)
+    draft.add_argument("--source", required=True)
+    draft.add_argument("--feature", type=int, required=True)
+    draft.add_argument("--out", type=Path, default=ROOT / ".simtick/drafts")
     for command in ("run", "validate"):
         op = actions.add_parser(command)
         op.add_argument("project", choices=[*CASES, "all"])
@@ -250,7 +290,10 @@ def main():
     args = parser.parse_args()
     if args.action == "list":
         for name, (_, title) in CASES.items():
-            print(f"{name:18} {title}")
+            card = CARDS[name]
+            print(f"{name:18} {title} · {catalog.LABELS[card['data']]} · Feature {card['feature']}")
+    elif args.action == "draft":
+        print(catalog.draft(args.out, args.slug, args.template, args.question, args.source, args.feature))
     elif args.action == "verify":
         batch(args.folder.resolve(), None, verify=True)
     else:

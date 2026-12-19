@@ -1,0 +1,148 @@
+{
+  "cost_bps": 0,
+  "closes": [
+    {
+      "at": "2025-01-31T21:00:00Z",
+      "quotes": [
+        {
+          "issuer": "alder",
+          "price": 100
+        },
+        {
+          "issuer": "birch",
+          "price": 100
+        }
+      ]
+    },
+    {
+      "at": "2025-02-28T21:00:00Z",
+      "quotes": [
+        {
+          "issuer": "alder",
+          "price": 100
+        },
+        {
+          "issuer": "birch",
+          "price": 100
+        }
+      ]
+    },
+    {
+      "at": "2025-03-31T20:00:00Z",
+      "quotes": [
+        {
+          "issuer": "alder",
+          "price": 100
+        },
+        {
+          "issuer": "birch",
+          "price": 100
+        }
+      ]
+    },
+    {
+      "at": "2025-04-30T20:00:00Z",
+      "quotes": [
+        {
+          "issuer": "alder",
+          "price": 120
+        },
+        {
+          "issuer": "birch",
+          "price": 100
+        }
+      ]
+    },
+    {
+      "at": "2025-05-30T20:00:00Z",
+      "quotes": [
+        {
+          "issuer": "alder",
+          "price": 120
+        },
+        {
+          "issuer": "birch",
+          "price": 100
+        }
+      ]
+    },
+    {
+      "at": "2025-06-30T20:00:00Z",
+      "quotes": [
+        {
+          "issuer": "alder",
+          "price": 90
+        },
+        {
+          "issuer": "birch",
+          "price": 100
+        }
+      ]
+    }
+  ],
+  "reports": [
+    {
+      "issuer": "alder",
+      "period": "2024-Q3",
+      "field": "revenue",
+      "revision": 0,
+      "value": 100,
+      "published_at": "2024-11-08T13:00:00Z",
+      "received_at": "2024-11-08T13:03:00Z"
+    },
+    {
+      "issuer": "alder",
+      "period": "2024-Q3",
+      "field": "earnings",
+      "revision": 0,
+      "value": 10,
+      "published_at": "2024-11-08T13:00:00Z",
+      "received_at": "2024-11-08T13:03:00Z"
+    },
+    {
+      "issuer": "birch",
+      "period": "2024-Q3",
+      "field": "revenue",
+      "revision": 0,
+      "value": 100,
+      "published_at": "2024-11-08T13:00:00Z",
+      "received_at": "2024-11-08T13:03:00Z"
+    },
+    {
+      "issuer": "birch",
+      "period": "2024-Q3",
+      "field": "earnings",
+      "revision": 0,
+      "value": 15,
+      "published_at": "2024-11-08T13:00:00Z",
+      "received_at": "2024-11-08T13:03:00Z"
+    },
+    {
+      "issuer": "alder",
+      "period": "2024-Q4",
+      "field": "revenue",
+      "revision": 0,
+      "value": 120,
+      "published_at": "2025-01-29T13:00:00Z",
+      "received_at": "2025-01-29T13:08:00Z"
+    },
+    {
+      "issuer": "alder",
+      "period": "2024-Q4",
+      "field": "earnings",
+      "revision": 0,
+      "value": 24,
+      "published_at": "2025-02-28T20:59:45Z",
+      "received_at": "2025-02-28T21:00:01Z"
+    },
+    {
+      "issuer": "alder",
+      "period": "2024-Q4",
+      "field": "earnings",
+      "revision": 1,
+      "value": 12,
+      "published_at": "2025-04-30T19:59:35Z",
+      "received_at": "2025-04-30T20:00:01Z"
+    }
+  ]
+}

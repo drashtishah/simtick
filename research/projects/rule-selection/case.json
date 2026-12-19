@@ -1,0 +1,13 @@
+{
+  "question": "Does the winning cap survive fresh draws?",
+  "source": "https://quant.stackexchange.com/questions/46210/in-sample-and-out-sample-backtest-performance-how-to-do-this",
+  "feature": 6,
+  "kind": "search",
+  "data": "synthetic",
+  "check": {
+    "path": "selected_index",
+    "expected": 0,
+    "tolerance": 0
+  },
+  "challenge": "test_challenges.test_discovery_without_last_seed"
+}

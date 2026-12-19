@@ -1,0 +1,13 @@
+{
+  "question": "How much trading does a quarterly reset save?",
+  "source": "https://quant.stackexchange.com/questions/64177/implementing-transaction-costs-to-portfolio-returns",
+  "feature": 3,
+  "kind": "plan",
+  "data": "synthetic",
+  "check": {
+    "path": "variant_minus_control.mean",
+    "expected": -0.1915,
+    "tolerance": 5e-06
+  },
+  "challenge": "test_challenges.test_rebalance_zero_fees_preserve_turnover"
+}

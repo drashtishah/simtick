@@ -1,0 +1,13 @@
+{
+  "question": "Could we have acted on those margins yet?",
+  "source": "https://quant.stackexchange.com/questions/81620/when-is-cashflow-data-available-exactly",
+  "feature": 1,
+  "kind": "plan",
+  "data": "synthetic",
+  "check": {
+    "path": "variant_minus_control.mean",
+    "expected": -0.140838,
+    "tolerance": 5e-06
+  },
+  "challenge": "test_library.test_custom_input_is_frozen"
+}

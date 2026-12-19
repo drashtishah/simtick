@@ -45,8 +45,8 @@ jobs:
           cargo test --locked
           cargo test --locked --lib --bins --tests -- --list | "$PYTHON" verification/methods.py --rust-tests
           cargo build --locked
-          cargo build --locked --example capacity
-          SIMTICK_PROFILE=debug "$PYTHON" research/test_library.py -v
+          cargo build --locked --example capacity --example vintages
+          SIMTICK_PROFILE=debug "$PYTHON" -m unittest discover -s research -p 'test_*.py' -v
           "$PYTHON" verification/airport_exposure.py --binary target/debug/simtick
           "$PYTHON" verification/oracle.py -v
           "$PYTHON" verification/delayed.py -v

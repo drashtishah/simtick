@@ -1,0 +1,13 @@
+{
+  "question": "Does GDP track Mexican passenger growth?",
+  "source": "https://www.citadel.com/careers/career-perspectives/real-people-real-impact-how-alternative-data-powers-investment-decisions-at-citadel/",
+  "feature": 8,
+  "kind": "exposure",
+  "data": "observed",
+  "check": {
+    "path": "mae_pp.fitted",
+    "expected": 3.18910979,
+    "tolerance": 5e-08
+  },
+  "challenge": "test_challenges.test_passenger_future_outcome_cannot_change_fit_or_prior_predictions"
+}

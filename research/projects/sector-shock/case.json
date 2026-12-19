@@ -1,0 +1,13 @@
+{
+  "question": "Does a name limit protect the book in a sector selloff?",
+  "source": "https://www.man.com/insights/many-hats-multi-strat-risk",
+  "feature": 2,
+  "kind": "plan",
+  "data": "synthetic",
+  "check": {
+    "path": "variant_minus_control.mean",
+    "expected": -0.03277,
+    "tolerance": 5e-06
+  },
+  "challenge": "test_challenges.test_sector_shock_moves_to_retail"
+}

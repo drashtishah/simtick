@@ -1,0 +1,13 @@
+{
+  "question": "Can a larger account finish the same rebalance?",
+  "source": "https://www.aqr.com/Insights/Research/Working-Paper/Trading-Costs-of-Asset-Pricing-Anomalies",
+  "feature": 3,
+  "kind": "capacity",
+  "data": "synthetic",
+  "check": {
+    "path": "large.final_nav",
+    "expected": 1.0165853333333332,
+    "tolerance": 1e-10
+  },
+  "challenge": "test_library.test_capacity"
+}

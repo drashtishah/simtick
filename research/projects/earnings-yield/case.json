@@ -1,0 +1,13 @@
+{
+  "question": "Is a value screen just a sector bet?",
+  "source": "https://quant.stackexchange.com/questions/66186/why-is-it-wrong-to-rank-stocks-by-p-e-ratio-sell-the-top-quartile-and-buy-the",
+  "feature": 2,
+  "kind": "plan",
+  "data": "synthetic",
+  "check": {
+    "path": "variant_minus_control.mean",
+    "expected": 0.096924,
+    "tolerance": 5e-06
+  },
+  "challenge": "test_challenges.test_earnings_yield_shock_moves_to_health"
+}
