@@ -35,3 +35,7 @@ The new `sector_matching` entry binds the numerical claim, the example, tests an
 The demonstration isolates concentration for two fixed sectors. A static positive P/E ratio locks in the rank on this path. It provides no estimate of a return premium, beta exposure or protection under different company shocks. Missing sectors, changing classifications, a time-varying benchmark and simultaneous name caps require explicit policies. See the [feature queue](../../research/features.md).
 
 Local validation passed 230 Rust tests, the separately invoked release calibration, 37 research tests, four schedule checks, six rational-account checks and the sector sensitivity check. The 999-allocation flat-price sweep passed. All 43 method records and ten register tests passed. The register changes one claim inventory entry and refreshes 18 shared fingerprints. Using the retained 0.10.0 writer with the new reader, `verification/compatibility.py` verified, replayed and regenerated 11 ordinary runs, replayed three search runs and left all 282 evidence files unchanged. The two earlier library report formats also replayed with their original executables.
+
+## Git checkpoint
+
+[cc9cba2d329df29dbf047d06e0e5feeefdfd1ddb](https://github.com/drashtishah/simtick/commit/cc9cba2d329df29dbf047d06e0e5feeefdfd1ddb) contains the engine, CLI, study, tests and method register. The documentation follow-up connects the new case to the main guide, roadmap and test matrix. Existing experiments retain their original inputs.

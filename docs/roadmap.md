@@ -26,7 +26,7 @@ Ordered from the [scenario evidence review](reviews/2026-12-18-scenarios.md) and
 
 ## Hedge fund research projects
 
-The [sample library](../research/README.md) connects nine worked examples to [numbered feature requests](../research/features.md). The [newest case](../research/projects/report-vintages/) tests publication times, delivery delays and corrections on synthetic reports. Apply the [question and regression workflow](../research/README.md#add-a-research-question) next to matching a 60/40 sector benchmark, checking drift and rejecting an empty eligible sector. See the [library review](reviews/2026-12-19-research-library.md) and [timing review](reviews/2026-12-19-report-vintages.md).
+The [sample library](../research/README.md) connects ten worked examples to [numbered feature requests](../research/features.md). The [timing example](../research/projects/report-vintages/) tests disclosure dates. Version 0.11.0 adds [sector matching](../research/projects/sector-neutral/) directly to saved strategies, with a [review of the controls](reviews/2026-12-19-sector-neutral.md). Next, apply the [question and regression workflow](../research/README.md#add-a-research-question) to dated membership, corporate actions and execution windows in saved plans.
 
 ## Open research and engineering priorities
 

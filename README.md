@@ -25,7 +25,7 @@ This example tests whether limiting each stock to 40% spreads the money more eve
 
 ## Try a hedge fund research question
 
-The [project library](research/README.md) has nine worked studies. Try a [synthetic earnings correction](research/projects/report-vintages/) that arrives one second after the cutoff, a value screen that concentrates in one industry or a rebalance that exceeds available volume. Every portfolio is fictional. One uses historical GDP for calibration. The separate airport study compares observed traffic with GDP releases. See [how to turn a question into a regression test](research/README.md#add-a-research-question).
+The [project library](research/README.md) has ten worked studies. Start with a [60/40 sector benchmark](research/projects/sector-neutral/) to see how two portfolios can match at a reset and diverge later. Other examples include a [synthetic earnings correction](research/projects/report-vintages/) that arrives one second after the cutoff, a value screen that concentrates in one industry or a rebalance that exceeds available volume. Every portfolio is fictional. One uses historical GDP for calibration. The separate airport study compares observed traffic with GDP releases. See [how to turn a question into a regression test](research/README.md#add-a-research-question).
 
 ```sh
 cargo build --locked --release --bin simtick --example capacity --example vintages
