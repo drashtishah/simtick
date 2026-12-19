@@ -34,3 +34,7 @@ python3 verification/test_methods.py -v
 ```
 
 Local checks passed with 226 Rust tests and one ignored calibration test, four schedule checks and 24 research tests. No changes to sampling or uncertainty estimation. The [feature list](../../research/features.md) keeps general plan integration, fiscal calendars, stale facts and benchmark-relative controls open. A real feed would also need reliable receipt logs, field and currency normalization, withdrawals and membership history. Updating a check requires reviewing the method and evidence again. Replaying a batch cannot rule out unrecorded experiments elsewhere.
+
+## Git checkpoint
+
+[0363bf2e283867a3dfd1d59f5ad0c26b14aa164d](https://github.com/drashtishah/simtick/commit/0363bf2e283867a3dfd1d59f5ad0c26b14aa164d) contains the reviewed study, declarations, tests, method records and workflow. The 42 registered methods matched their inputs and named checks. All ten register tests passed. This follow-up links the checkpoint from the review and updates the main guide, roadmap and testing instructions.

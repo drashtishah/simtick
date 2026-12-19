@@ -26,7 +26,7 @@ Ordered from the [scenario evidence review](reviews/2026-12-18-scenarios.md) and
 
 ## Hedge fund research projects
 
-The [sample library](../research/README.md) connects eight public research questions to working examples. Its [prioritized feature list](../research/features.md) records each request, current limit and acceptance test. Start with field-level release dates and sector-matched controls. The [independent review](reviews/2026-12-19-research-library.md) records what reversed the conclusions.
+The [sample library](../research/README.md) connects nine worked examples to [numbered feature requests](../research/features.md). The [newest case](../research/projects/report-vintages/) tests publication times, delivery delays and corrections on synthetic reports. Apply the [question and regression workflow](../research/README.md#add-a-research-question) next to matching a 60/40 sector benchmark, checking drift and rejecting an empty eligible sector. See the [library review](reviews/2026-12-19-research-library.md) and [timing review](reviews/2026-12-19-report-vintages.md).
 
 ## Open research and engineering priorities
 

@@ -25,10 +25,10 @@ This example tests whether limiting each stock to 40% spreads the money more eve
 
 ## Try a hedge fund research question
 
-The [project library](research/README.md) has eight worked studies. Start with a value screen that puts the entire book in one industry, a stale financial report or a rebalance that exceeds available volume. Each brief includes the assumptions, evidence and an experiment that can reverse the result.
+The [project library](research/README.md) has nine worked studies. Try a [synthetic earnings correction](research/projects/report-vintages/) that arrives one second after the cutoff, a value screen that concentrates in one industry or a rebalance that exceeds available volume. Every portfolio is fictional. One uses historical GDP for calibration. The separate airport study compares observed traffic with GDP releases. See [how to turn a question into a regression test](research/README.md#add-a-research-question).
 
 ```sh
-cargo build --locked --release --bin simtick --example capacity
+cargo build --locked --release --bin simtick --example capacity --example vintages
 python3 research/library.py run all --out .simtick/desk-01
 python3 research/library.py verify .simtick/desk-01
 ```

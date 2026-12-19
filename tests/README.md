@@ -7,8 +7,8 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo build --locked
-cargo build --locked --example capacity
-SIMTICK_PROFILE=debug python3 research/test_library.py -v
+cargo build --locked --example capacity --example vintages
+SIMTICK_PROFILE=debug python3 -m unittest discover -s research -p 'test_*.py' -v
 python3 verification/oracle.py -v
 python3 verification/delayed.py -v
 python3 verification/cost_sensitivity.py
@@ -19,6 +19,7 @@ cargo test --locked --release --test calibration -- --ignored --nocapture
 | --- | --- |
 | [Markets](market.rs) | Wrong charge, changing the past, reversed phase growth, unaligned shocks or missing covariance. The fixed-seed 10,000-month diagnostic targets the model's stated log-shock moments. |
 | [Unit examples](../src/units.rs) | Confusing a holding with turnover, using a fee rate as a cap or deducting a return from NAV. Run the positive example and the three compiler rejection cases with `cargo test --locked --doc`. |
+| [Research library](../research/README.md) | Mislabelled data, failed numerical checks, corrections reaching earlier fills, sensitivity to one path and replay that silently redraws a holdout. |
 | [Portfolios](portfolio.rs) | Weights that fail to sum to one, incorrect redistribution, disappearing allocations, fees and trades credited to the wrong period. Includes generated cases with proptest. |
 | [Experiments](experiment.rs) | Unannounced changes, duplicate seeds, timeline mismatch and incorrect paired uncertainty. |
 | [CLI](cli.rs) | Broken handoffs, tampering, misleading filters, invalid findings, inconsistent standalone markets or failed replay. |
