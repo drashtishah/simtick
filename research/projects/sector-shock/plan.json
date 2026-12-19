@@ -1,0 +1,168 @@
+{
+  "schema_version": 1,
+  "question": "Does a 20% single-stock limit reduce six-month maximum drawdown when orders collapse across three chipmakers?",
+  "hypothesis": "Capped minus uncapped maximum drawdown averages at most -0.02 across paired paths because less money enters the chip slump.",
+  "primary": "max_drawdown",
+  "seeds": [
+    63001,
+    63002,
+    63003,
+    63004,
+    63005,
+    63006,
+    63007,
+    63008,
+    63009,
+    63010,
+    63011,
+    63012
+  ],
+  "control": {
+    "weighting": "market",
+    "cap": null,
+    "top_k": null,
+    "rebalance_months": 3,
+    "signal_lag_months": 0,
+    "cost_bps": 15
+  },
+  "comparison": {
+    "kind": "rule",
+    "field": "cap",
+    "variant": {
+      "weighting": "market",
+      "cap": 0.2,
+      "top_k": null,
+      "rebalance_months": 3,
+      "signal_lag_months": 0,
+      "cost_bps": 15
+    }
+  },
+  "scenario": {
+    "companies": [
+      {
+        "id": "etched",
+        "sector": "chips",
+        "revenue": 100000000,
+        "margin": 0.2,
+        "pe": 20,
+        "shares": 10000000,
+        "tonnes": 0,
+        "pass_through": 0
+      },
+      {
+        "id": "wafer",
+        "sector": "chips",
+        "revenue": 50000000,
+        "margin": 0.15,
+        "pe": 20,
+        "shares": 5000000,
+        "tonnes": 0,
+        "pass_through": 0
+      },
+      {
+        "id": "diode",
+        "sector": "chips",
+        "revenue": 50000000,
+        "margin": 0.2,
+        "pe": 10,
+        "shares": 5000000,
+        "tonnes": 0,
+        "pass_through": 0
+      },
+      {
+        "id": "aisle",
+        "sector": "retail",
+        "revenue": 200000000,
+        "margin": 0.05,
+        "pe": 10,
+        "shares": 10000000,
+        "tonnes": 0,
+        "pass_through": 0
+      },
+      {
+        "id": "parcel",
+        "sector": "retail",
+        "revenue": 100000000,
+        "margin": 0.06,
+        "pe": 15,
+        "shares": 5000000,
+        "tonnes": 0,
+        "pass_through": 0
+      },
+      {
+        "id": "splint",
+        "sector": "health",
+        "revenue": 40000000,
+        "margin": 0.1,
+        "pe": 20,
+        "shares": 4000000,
+        "tonnes": 0,
+        "pass_through": 0
+      },
+      {
+        "id": "gauze",
+        "sector": "health",
+        "revenue": 25000000,
+        "margin": 0.2,
+        "pe": 10,
+        "shares": 2000000,
+        "tonnes": 0,
+        "pass_through": 0
+      },
+      {
+        "id": "salve",
+        "sector": "health",
+        "revenue": 20000000,
+        "margin": 0.1,
+        "pe": 15,
+        "shares": 3000000,
+        "tonnes": 0,
+        "pass_through": 0
+      }
+    ],
+    "noise": {
+      "market": 0.012,
+      "sector": 0.025,
+      "company": 0.035
+    },
+    "phases": [
+      {
+        "name": "cancellations",
+        "months": 1,
+        "monthly_growth": 0,
+        "carbon_price": 0,
+        "sector_growth": {
+          "chips": -0.2
+        },
+        "noise": {
+          "market": 0,
+          "sector": 0,
+          "company": 0
+        }
+      },
+      {
+        "name": "destocking",
+        "months": 2,
+        "monthly_growth": 0,
+        "carbon_price": 0,
+        "sector_growth": {
+          "chips": -0.08
+        },
+        "noise": {
+          "market": 0.025,
+          "sector": 0.05,
+          "company": 0.045
+        }
+      },
+      {
+        "name": "restocking",
+        "months": 3,
+        "monthly_growth": 0.002,
+        "carbon_price": 0,
+        "sector_growth": {
+          "chips": 0.04
+        }
+      }
+    ]
+  }
+}

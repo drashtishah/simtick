@@ -1,0 +1,24 @@
+{
+  "small_millions": 10,
+  "large_millions": 50,
+  "volume_millions": [
+    25,
+    50
+  ],
+  "participation": 0.1,
+  "full_spread_bps": 20,
+  "prices": [
+    [
+      1,
+      1
+    ],
+    [
+      1.5,
+      1
+    ],
+    [
+      1,
+      1
+    ]
+  ]
+}

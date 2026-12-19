@@ -1,0 +1,209 @@
+{
+  "schema_version": 1,
+  "question": "How much turnover and fee expense can the desk avoid by restoring equal weights quarterly instead of monthly across twelve stocks?",
+  "hypothesis": "Over 24 months, quarterly resets will reduce mean cumulative one-way turnover by at least 0.10 because some monthly drift reverses before quarter-end.",
+  "primary": "turnover",
+  "seeds": [
+    62001,
+    62002,
+    62003,
+    62004,
+    62005,
+    62006,
+    62007,
+    62008,
+    62009,
+    62010,
+    62011,
+    62012
+  ],
+  "scenario": {
+    "companies": [
+      {
+        "id": "wren-grocers",
+        "sector": "staples",
+        "revenue": 4100000000,
+        "margin": 0.04,
+        "shares": 110000000,
+        "pe": 18,
+        "tonnes": 280000,
+        "pass_through": 0.55
+      },
+      {
+        "id": "amber-meals",
+        "sector": "staples",
+        "revenue": 1880000000,
+        "margin": 0.085,
+        "shares": 58000000,
+        "pe": 17,
+        "tonnes": 195000,
+        "pass_through": 0.4
+      },
+      {
+        "id": "linden-dairy",
+        "sector": "staples",
+        "revenue": 2350000000,
+        "margin": 0.065,
+        "shares": 75000000,
+        "pe": 16,
+        "tonnes": 260000,
+        "pass_through": 0.35
+      },
+      {
+        "id": "arch-motors",
+        "sector": "autos",
+        "revenue": 8200000000,
+        "margin": 0.06,
+        "shares": 210000000,
+        "pe": 12,
+        "tonnes": 980000,
+        "pass_through": 0.5
+      },
+      {
+        "id": "fennel-axle",
+        "sector": "autos",
+        "revenue": 3450000000,
+        "margin": 0.075,
+        "shares": 94000000,
+        "pe": 14,
+        "tonnes": 310000,
+        "pass_through": 0.65
+      },
+      {
+        "id": "mint-drive",
+        "sector": "autos",
+        "revenue": 1100000000,
+        "margin": 0.115,
+        "shares": 62000000,
+        "pe": 19,
+        "tonnes": 85000,
+        "pass_through": 0.45
+      },
+      {
+        "id": "eider-box",
+        "sector": "packaging",
+        "revenue": 3150000000,
+        "margin": 0.092,
+        "shares": 103000000,
+        "pe": 15,
+        "tonnes": 720000,
+        "pass_through": 0.3
+      },
+      {
+        "id": "reed-carton",
+        "sector": "packaging",
+        "revenue": 2100000000,
+        "margin": 0.088,
+        "shares": 60000000,
+        "pe": 13,
+        "tonnes": 615000,
+        "pass_through": 0.45
+      },
+      {
+        "id": "tor-glass",
+        "sector": "packaging",
+        "revenue": 1370000000,
+        "margin": 0.104,
+        "shares": 44000000,
+        "pe": 16,
+        "tonnes": 485000,
+        "pass_through": 0.4
+      },
+      {
+        "id": "clover-chip",
+        "sector": "electronics",
+        "revenue": 4150000000,
+        "margin": 0.153,
+        "shares": 128000000,
+        "pe": 21,
+        "tonnes": 220000,
+        "pass_through": 0.65
+      },
+      {
+        "id": "tide-screen",
+        "sector": "electronics",
+        "revenue": 2780000000,
+        "margin": 0.105,
+        "shares": 88000000,
+        "pe": 16,
+        "tonnes": 172000,
+        "pass_through": 0.4
+      },
+      {
+        "id": "dusk-sensor",
+        "sector": "electronics",
+        "revenue": 1560000000,
+        "margin": 0.138,
+        "shares": 52000000,
+        "pe": 18,
+        "tonnes": 119000,
+        "pass_through": 0.45
+      }
+    ],
+    "noise": {
+      "market": 0.017,
+      "sector": 0.026,
+      "company": 0.045
+    },
+    "phases": [
+      {
+        "name": "expansion",
+        "months": 9,
+        "monthly_growth": 0.004,
+        "carbon_price": 0,
+        "sector_growth": {
+          "autos": 0.009,
+          "electronics": 0.012
+        }
+      },
+      {
+        "name": "order cuts",
+        "months": 3,
+        "monthly_growth": -0.006,
+        "carbon_price": 0,
+        "sector_growth": {
+          "autos": -0.044,
+          "electronics": -0.032,
+          "staples": 0.002
+        }
+      },
+      {
+        "name": "restocking",
+        "months": 6,
+        "monthly_growth": 0.005,
+        "carbon_price": 0,
+        "sector_growth": {
+          "autos": 0.017,
+          "electronics": 0.015,
+          "packaging": 0.011
+        }
+      },
+      {
+        "name": "normal demand",
+        "months": 6,
+        "monthly_growth": 0.003,
+        "carbon_price": 0
+      }
+    ]
+  },
+  "control": {
+    "weighting": "equal",
+    "top_k": null,
+    "cap": null,
+    "rebalance_months": 1,
+    "signal_lag_months": 0,
+    "cost_bps": 20
+  },
+  "comparison": {
+    "kind": "rule",
+    "field": "rebalance_months",
+    "variant": {
+      "weighting": "equal",
+      "top_k": null,
+      "cap": null,
+      "rebalance_months": 3,
+      "signal_lag_months": 0,
+      "cost_bps": 20
+    }
+  }
+}

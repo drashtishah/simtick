@@ -70,6 +70,16 @@ class Register(unittest.TestCase):
             (folder / "new_study.rs").touch()
             self.assertEqual(methods.required(root), {"examples/new_study.rs"})
 
+    def test_research_library_inputs_and_runner_need_review(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            files = {"research/library.py", "research/projects/project/plan.json"}
+            for name in files:
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            self.assertEqual(methods.required(root), files)
+
     def test_new_code_and_stale_code(self):
         with patch.object(methods, "required", return_value={"src/new_rule.rs"}):
             with self.assertRaisesRegex(ValueError, "new_rule"):

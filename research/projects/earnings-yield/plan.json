@@ -1,0 +1,173 @@
+{
+  "schema_version": 1,
+  "question": "Does a 7.5% earnings yield hurdle leave us concentrated in the sector hit by a downturn?",
+  "hypothesis": "Excess earnings yield weighting deepens average maximum drawdown by at least three percentage points.",
+  "primary": "max_drawdown",
+  "seeds": [
+    65001,
+    65002,
+    65003,
+    65004,
+    65005,
+    65006,
+    65007,
+    65008,
+    65009,
+    65010,
+    65011,
+    65012
+  ],
+  "control": {
+    "weighting": "market",
+    "cost_bps": 10,
+    "rebalance_months": 1,
+    "signal_lag_months": 0,
+    "cap": null,
+    "top_k": null
+  },
+  "comparison": {
+    "kind": "rule",
+    "field": "weighting",
+    "variant": {
+      "weighting": {
+        "score": {
+          "max": [
+            {
+              "constant": 0
+            },
+            {
+              "sub": [
+                {
+                  "div": [
+                    "earnings",
+                    "market_cap"
+                  ]
+                },
+                {
+                  "constant": 0.075
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "cost_bps": 10,
+      "rebalance_months": 1,
+      "signal_lag_months": 0,
+      "cap": null,
+      "top_k": null
+    }
+  },
+  "scenario": {
+    "companies": [
+      {
+        "id": "ore",
+        "sector": "metals",
+        "revenue": 20000000.0,
+        "margin": 0.1,
+        "pe": 6,
+        "shares": 1000000,
+        "tonnes": 0,
+        "pass_through": 0
+      },
+      {
+        "id": "rock",
+        "sector": "metals",
+        "revenue": 15000000.0,
+        "margin": 0.1,
+        "pe": 8,
+        "shares": 1000000,
+        "tonnes": 0,
+        "pass_through": 0
+      },
+      {
+        "id": "alloy",
+        "sector": "metals",
+        "revenue": 12000000.0,
+        "margin": 0.1,
+        "pe": 10,
+        "shares": 1000000,
+        "tonnes": 0,
+        "pass_through": 0
+      },
+      {
+        "id": "zinc",
+        "sector": "metals",
+        "revenue": 10000000.0,
+        "margin": 0.1,
+        "pe": 12,
+        "shares": 1000000,
+        "tonnes": 0,
+        "pass_through": 0
+      },
+      {
+        "id": "lab",
+        "sector": "health",
+        "revenue": 7500000.0,
+        "margin": 0.1,
+        "pe": 16,
+        "shares": 1000000,
+        "tonnes": 0,
+        "pass_through": 0
+      },
+      {
+        "id": "kits",
+        "sector": "health",
+        "revenue": 6000000.0,
+        "margin": 0.1,
+        "pe": 20,
+        "shares": 1000000,
+        "tonnes": 0,
+        "pass_through": 0
+      },
+      {
+        "id": "vial",
+        "sector": "health",
+        "revenue": 5000000.0,
+        "margin": 0.1,
+        "pe": 24,
+        "shares": 1000000,
+        "tonnes": 0,
+        "pass_through": 0
+      },
+      {
+        "id": "care",
+        "sector": "health",
+        "revenue": 4285714.285714285,
+        "margin": 0.1,
+        "pe": 28,
+        "shares": 1000000,
+        "tonnes": 0,
+        "pass_through": 0
+      }
+    ],
+    "phases": [
+      {
+        "name": "opening",
+        "months": 3,
+        "monthly_growth": 0.003,
+        "carbon_price": 0
+      },
+      {
+        "name": "inventory_cut",
+        "months": 2,
+        "monthly_growth": 0,
+        "carbon_price": 0,
+        "sector_growth": {
+          "metals": -0.1
+        }
+      },
+      {
+        "name": "recovery",
+        "months": 3,
+        "monthly_growth": 0.008,
+        "carbon_price": 0
+      }
+    ],
+    "noise": {
+      "market": 0.008,
+      "sector": 0.015,
+      "company": 0.025
+    }
+  }
+}

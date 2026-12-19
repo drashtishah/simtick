@@ -1,0 +1,271 @@
+{
+  "schema_version": 1,
+  "question": "When the euro tends to strengthen, does equal weighting improve the six-month unhedged EUR return, and how do local and FX moves combine at the first close?",
+  "hypothesis": "Equal minus market weighting averages at least 0.005 in six-month EUR net return as the initial USD stock weight falls from 60% to 25%.",
+  "primary": "net_return",
+  "seeds": [
+    64001,
+    64002,
+    64003,
+    64004,
+    64005,
+    64006,
+    64007,
+    64008,
+    64009,
+    64010,
+    64011,
+    64012
+  ],
+  "control": {
+    "weighting": "market",
+    "cap": null,
+    "top_k": null,
+    "rebalance_months": 3,
+    "signal_lag_months": 0,
+    "cost_bps": 12
+  },
+  "comparison": {
+    "kind": "rule",
+    "field": "weighting",
+    "variant": {
+      "weighting": "equal",
+      "cap": null,
+      "top_k": null,
+      "rebalance_months": 3,
+      "signal_lag_months": 0,
+      "cost_bps": 12
+    }
+  },
+  "scenario": {
+    "companies": [
+      {
+        "id": "beacon",
+        "sector": "power",
+        "revenue": 200000000,
+        "margin": 0.15,
+        "pe": 20,
+        "shares": 10000000,
+        "tonnes": 0,
+        "pass_through": 0
+      },
+      {
+        "id": "relay",
+        "sector": "power",
+        "revenue": 100000000,
+        "margin": 0.2,
+        "pe": 10,
+        "shares": 4000000,
+        "tonnes": 0,
+        "pass_through": 0
+      },
+      {
+        "id": "tram",
+        "sector": "transport",
+        "revenue": 100000000,
+        "margin": 0.1,
+        "pe": 12.5,
+        "shares": 5000000,
+        "tonnes": 0,
+        "pass_through": 0
+      },
+      {
+        "id": "switch",
+        "sector": "power",
+        "revenue": 50000000,
+        "margin": 0.1,
+        "pe": 15,
+        "shares": 3000000,
+        "tonnes": 0,
+        "pass_through": 0
+      }
+    ],
+    "noise": {
+      "market": 0,
+      "sector": 0.012,
+      "company": 0.02
+    },
+    "phases": [
+      {
+        "name": "first_quarter",
+        "months": 3,
+        "monthly_growth": 0,
+        "carbon_price": 0
+      },
+      {
+        "name": "second_quarter",
+        "months": 3,
+        "monthly_growth": 0,
+        "carbon_price": 0
+      }
+    ],
+    "generation": {
+      "mode": "international",
+      "world": {
+        "base_currency": "EUR",
+        "countries": [
+          {
+            "profile": {
+              "annual_pct": [
+                2.94555,
+                1.819451,
+                2.457622,
+                2.966505,
+                2.583825,
+                -2.081376,
+                6.152022,
+                2.524214,
+                2.934363,
+                2.793187
+              ],
+              "code": "USA",
+              "first_year": 2015,
+              "indicator": "NY.GDP.MKTP.KD.ZG",
+              "license": "CC BY 4.0",
+              "name": "United States",
+              "region": "North America",
+              "source": "https://data.worldbank.org/indicator/NY.GDP.MKTP.KD.ZG",
+              "vintage": "2026-12-16"
+            },
+            "currency": "USD",
+            "loading": 0.55
+          },
+          {
+            "profile": {
+              "annual_pct": [
+                1.799977,
+                0.704986,
+                1.623451,
+                0.834144,
+                -0.308497,
+                -4.283279,
+                3.564195,
+                1.331648,
+                0.720785,
+                -0.240084
+              ],
+              "code": "JPN",
+              "first_year": 2015,
+              "indicator": "NY.GDP.MKTP.KD.ZG",
+              "license": "CC BY 4.0",
+              "name": "Japan",
+              "region": "East Asia & Pacific",
+              "source": "https://data.worldbank.org/indicator/NY.GDP.MKTP.KD.ZG",
+              "vintage": "2026-12-16"
+            },
+            "currency": "JPY",
+            "loading": 0.25
+          },
+          {
+            "profile": {
+              "annual_pct": [
+                1.778011,
+                2.284474,
+                2.900455,
+                1.237478,
+                1.086535,
+                -4.03071,
+                3.96,
+                1.866102,
+                -1.010387,
+                0.0
+              ],
+              "code": "DEU",
+              "first_year": 2015,
+              "indicator": "NY.GDP.MKTP.KD.ZG",
+              "license": "CC BY 4.0",
+              "name": "Germany",
+              "region": "Europe & Central Asia",
+              "source": "https://data.worldbank.org/indicator/NY.GDP.MKTP.KD.ZG",
+              "vintage": "2026-12-16"
+            },
+            "currency": "EUR",
+            "loading": 0.45
+          }
+        ],
+        "currencies": [
+          {
+            "code": "EUR",
+            "usd_per_unit": 1.2,
+            "monthly_log_drift": 0.01,
+            "monthly_log_sd": 0.022,
+            "loading": -0.3
+          },
+          {
+            "code": "JPY",
+            "usd_per_unit": 0.0075,
+            "monthly_log_drift": 0.002,
+            "monthly_log_sd": 0.025,
+            "loading": -0.15
+          }
+        ],
+        "issuers": [
+          {
+            "id": "beacon",
+            "home": "USA",
+            "sales_beta": 1.15,
+            "exposure": [
+              {
+                "code": "USA",
+                "weight": 0.8
+              },
+              {
+                "code": "DEU",
+                "weight": 0.2
+              }
+            ]
+          },
+          {
+            "id": "relay",
+            "home": "JPN",
+            "sales_beta": 1.4,
+            "exposure": [
+              {
+                "code": "JPN",
+                "weight": 0.5
+              },
+              {
+                "code": "USA",
+                "weight": 0.3
+              },
+              {
+                "code": "DEU",
+                "weight": 0.2
+              }
+            ]
+          },
+          {
+            "id": "tram",
+            "home": "DEU",
+            "sales_beta": 0.8,
+            "exposure": [
+              {
+                "code": "DEU",
+                "weight": 0.9
+              },
+              {
+                "code": "JPN",
+                "weight": 0.1
+              }
+            ]
+          },
+          {
+            "id": "switch",
+            "home": "DEU",
+            "sales_beta": 1.1,
+            "exposure": [
+              {
+                "code": "DEU",
+                "weight": 0.45
+              },
+              {
+                "code": "USA",
+                "weight": 0.55
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

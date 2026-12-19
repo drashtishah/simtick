@@ -1,0 +1,209 @@
+{
+  "schema_version": 1,
+  "question": "What does a one-month reporting delay cost a five-stock industrial sleeve when the carbon charge rises twice?",
+  "hypothesis": "Over 18 months, using prior-month margins will lower mean net return by at least 50 basis points because the sleeve holds exposed producers through the second rise.",
+  "primary": "net_return",
+  "seeds": [
+    61001,
+    61002,
+    61003,
+    61004,
+    61005,
+    61006,
+    61007,
+    61008,
+    61009,
+    61010,
+    61011,
+    61012
+  ],
+  "scenario": {
+    "companies": [
+      {
+        "id": "rift-cement",
+        "sector": "materials",
+        "revenue": 1000000000,
+        "margin": 0.17,
+        "shares": 50000000,
+        "pe": 12,
+        "tonnes": 1600000,
+        "pass_through": 0.25
+      },
+      {
+        "id": "bluekiln",
+        "sector": "materials",
+        "revenue": 1850000000,
+        "margin": 0.162,
+        "shares": 80000000,
+        "pe": 13,
+        "tonnes": 2300000,
+        "pass_through": 0.4
+      },
+      {
+        "id": "morrow-lime",
+        "sector": "materials",
+        "revenue": 820000000,
+        "margin": 0.122,
+        "shares": 24000000,
+        "pe": 11,
+        "tonnes": 660000,
+        "pass_through": 0.45
+      },
+      {
+        "id": "spindle-glass",
+        "sector": "materials",
+        "revenue": 1720000000,
+        "margin": 0.143,
+        "shares": 49000000,
+        "pe": 16,
+        "tonnes": 550000,
+        "pass_through": 0.6
+      },
+      {
+        "id": "ridge-alloy",
+        "sector": "metals",
+        "revenue": 2120000000,
+        "margin": 0.16,
+        "shares": 70000000,
+        "pe": 13,
+        "tonnes": 3100000,
+        "pass_through": 0.28
+      },
+      {
+        "id": "felton-tube",
+        "sector": "metals",
+        "revenue": 3200000000,
+        "margin": 0.145,
+        "shares": 100000000,
+        "pe": 14,
+        "tonnes": 1270000,
+        "pass_through": 0.55
+      },
+      {
+        "id": "flare-wire",
+        "sector": "metals",
+        "revenue": 2200000000,
+        "margin": 0.128,
+        "shares": 54000000,
+        "pe": 12,
+        "tonnes": 280000,
+        "pass_through": 0.6
+      },
+      {
+        "id": "mill-bend",
+        "sector": "metals",
+        "revenue": 1300000000,
+        "margin": 0.133,
+        "shares": 43000000,
+        "pe": 11,
+        "tonnes": 850000,
+        "pass_through": 0.5
+      },
+      {
+        "id": "rivulet-pumps",
+        "sector": "equipment",
+        "revenue": 2500000000,
+        "margin": 0.155,
+        "shares": 75000000,
+        "pe": 18,
+        "tonnes": 125000,
+        "pass_through": 0.3
+      },
+      {
+        "id": "cedar-drive",
+        "sector": "equipment",
+        "revenue": 1850000000,
+        "margin": 0.152,
+        "shares": 50000000,
+        "pe": 17,
+        "tonnes": 95000,
+        "pass_through": 0.45
+      },
+      {
+        "id": "tamarind-valve",
+        "sector": "equipment",
+        "revenue": 930000000,
+        "margin": 0.148,
+        "shares": 35000000,
+        "pe": 16,
+        "tonnes": 83000,
+        "pass_through": 0.5
+      },
+      {
+        "id": "pylon-press",
+        "sector": "equipment",
+        "revenue": 1580000000,
+        "margin": 0.131,
+        "shares": 55000000,
+        "pe": 14,
+        "tonnes": 103000,
+        "pass_through": 0.3
+      }
+    ],
+    "noise": {
+      "market": 0.012,
+      "sector": 0.015,
+      "company": 0.025
+    },
+    "phases": [
+      {
+        "name": "no charge",
+        "months": 6,
+        "monthly_growth": 0.004,
+        "carbon_price": 0
+      },
+      {
+        "name": "first step",
+        "months": 1,
+        "monthly_growth": 0.002,
+        "carbon_price": 40
+      },
+      {
+        "name": "second step",
+        "months": 1,
+        "monthly_growth": 0.002,
+        "carbon_price": 75
+      },
+      {
+        "name": "steady charge",
+        "months": 10,
+        "monthly_growth": 0.004,
+        "carbon_price": 75
+      }
+    ]
+  },
+  "control": {
+    "weighting": {
+      "score": {
+        "div": [
+          "earnings",
+          "revenue"
+        ]
+      }
+    },
+    "top_k": 5,
+    "cap": 0.225,
+    "rebalance_months": 1,
+    "signal_lag_months": 0,
+    "cost_bps": 15
+  },
+  "comparison": {
+    "kind": "rule",
+    "field": "signal_lag_months",
+    "variant": {
+      "weighting": {
+        "score": {
+          "div": [
+            "earnings",
+            "revenue"
+          ]
+        }
+      },
+      "top_k": 5,
+      "cap": 0.225,
+      "rebalance_months": 1,
+      "signal_lag_months": 1,
+      "cost_bps": 15
+    }
+  }
+}

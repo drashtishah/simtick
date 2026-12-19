@@ -2,7 +2,7 @@ name: Verify Simtick
 on:
   push:
     branches: [main]
-    paths: ['docs/research/**', 'docs/reviews/**', 'src/**', 'examples/**', 'tests/**', 'verification/**', 'scenarios/**', 'Cargo.*', 'rust-toolchain.toml', 'build.rs', '.gitattributes', '.github/workflows/verify.yml']
+    paths: ['research/**', 'docs/research/**', 'docs/reviews/**', 'src/**', 'examples/**', 'tests/**', 'verification/**', 'scenarios/**', 'Cargo.*', 'rust-toolchain.toml', 'build.rs', '.gitattributes', '.github/workflows/verify.yml']
   pull_request:
   workflow_dispatch:
 
@@ -45,6 +45,8 @@ jobs:
           cargo test --locked
           cargo test --locked --lib --bins --tests -- --list | "$PYTHON" verification/methods.py --rust-tests
           cargo build --locked
+          cargo build --locked --example capacity
+          SIMTICK_PROFILE=debug "$PYTHON" research/test_library.py -v
           "$PYTHON" verification/airport_exposure.py --binary target/debug/simtick
           "$PYTHON" verification/oracle.py -v
           "$PYTHON" verification/delayed.py -v

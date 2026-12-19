@@ -25,6 +25,8 @@ def required(root):
              + list((root / "examples").rglob("*.rs"))
              + list((root / "verification").rglob("*.py"))
              + list((root / "verification").rglob("*.csv"))
+             + list((root / "research").rglob("*.py"))
+             + list((root / "research" / "projects").rglob("*.json"))
              + list((root / "scenarios").rglob("*.json")))
     return {p.relative_to(root).as_posix() for p in paths} - INFRA
 

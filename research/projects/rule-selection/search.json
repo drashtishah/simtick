@@ -1,0 +1,171 @@
+{
+  "plan": {
+    "schema_version": 1,
+    "question": "Does a name cap chosen for high discovery returns improve the next synthetic sample?",
+    "hypothesis": "The selected cap improves mean one-year net return over the uncapped book by at least 25 basis points on fresh paths.",
+    "primary": "net_return",
+    "seeds": [
+      66001,
+      66002,
+      66003,
+      66004,
+      66005,
+      66006,
+      66007,
+      66008,
+      66009,
+      66010,
+      66011,
+      66012
+    ],
+    "control": {
+      "weighting": "market",
+      "cost_bps": 15,
+      "rebalance_months": 1,
+      "signal_lag_months": 0,
+      "cap": null,
+      "top_k": null
+    },
+    "comparison": {
+      "kind": "rule",
+      "field": "cap",
+      "variant": {
+        "weighting": "market",
+        "cost_bps": 15,
+        "rebalance_months": 1,
+        "signal_lag_months": 0,
+        "cap": 0.2,
+        "top_k": null
+      }
+    },
+    "scenario": {
+      "companies": [
+        {
+          "id": "lens",
+          "sector": "networks",
+          "revenue": 48000000,
+          "margin": 0.125,
+          "pe": 16,
+          "shares": 1000000,
+          "tonnes": 0,
+          "pass_through": 0
+        },
+        {
+          "id": "relay",
+          "sector": "networks",
+          "revenue": 12000000,
+          "margin": 0.125,
+          "pe": 16,
+          "shares": 1000000,
+          "tonnes": 0,
+          "pass_through": 0
+        },
+        {
+          "id": "spool",
+          "sector": "networks",
+          "revenue": 10000000,
+          "margin": 0.125,
+          "pe": 16,
+          "shares": 1000000,
+          "tonnes": 0,
+          "pass_through": 0
+        },
+        {
+          "id": "optic",
+          "sector": "networks",
+          "revenue": 9000000,
+          "margin": 0.125,
+          "pe": 16,
+          "shares": 1000000,
+          "tonnes": 0,
+          "pass_through": 0
+        },
+        {
+          "id": "parcel",
+          "sector": "logistics",
+          "revenue": 8000000,
+          "margin": 0.125,
+          "pe": 16,
+          "shares": 1000000,
+          "tonnes": 0,
+          "pass_through": 0
+        },
+        {
+          "id": "station",
+          "sector": "logistics",
+          "revenue": 6000000,
+          "margin": 0.125,
+          "pe": 16,
+          "shares": 1000000,
+          "tonnes": 0,
+          "pass_through": 0
+        },
+        {
+          "id": "bridge",
+          "sector": "logistics",
+          "revenue": 4000000,
+          "margin": 0.125,
+          "pe": 16,
+          "shares": 1000000,
+          "tonnes": 0,
+          "pass_through": 0
+        },
+        {
+          "id": "wharf",
+          "sector": "logistics",
+          "revenue": 3000000,
+          "margin": 0.125,
+          "pe": 16,
+          "shares": 1000000,
+          "tonnes": 0,
+          "pass_through": 0
+        }
+      ],
+      "phases": [
+        {
+          "name": "build",
+          "months": 4,
+          "monthly_growth": 0.008,
+          "carbon_price": 0
+        },
+        {
+          "name": "slowdown",
+          "months": 4,
+          "monthly_growth": -0.012,
+          "carbon_price": 0
+        },
+        {
+          "name": "stabilize",
+          "months": 4,
+          "monthly_growth": 0.004,
+          "carbon_price": 0
+        }
+      ],
+      "noise": {
+        "market": 0.03,
+        "sector": 0.045,
+        "company": 0.085
+      }
+    }
+  },
+  "additional_variants": [
+    {
+      "weighting": "market",
+      "cost_bps": 15,
+      "rebalance_months": 1,
+      "signal_lag_months": 0,
+      "cap": 0.3,
+      "top_k": null
+    },
+    {
+      "weighting": "market",
+      "cost_bps": 15,
+      "rebalance_months": 1,
+      "signal_lag_months": 0,
+      "cap": 0.4,
+      "top_k": null
+    }
+  ],
+  "prefer": "higher",
+  "holdout_count": 16
+}

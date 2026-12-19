@@ -871,5 +871,63 @@
     "limit": "Two operators, shared GDP, a national accounts base change and overlapping windows. Traffic differs from sales.",
     "review": "docs/reviews/2026-12-18-exposure.md",
     "digest": "b672f12aea0b42aea7d2c7ff85190c1f166e512b4ced46fe5bdd30ae853cf78f"
+  },
+  {
+    "id": "account_size",
+    "question": "Does the same market volume let both invested accounts complete a rebalance?",
+    "note": "research/projects/capacity/README.md",
+    "source": "Boyd et al., §4.5, PDF p. 40",
+    "units": "Millions of account currency, volume per window, signed orders in opening NAV units, spread in bp",
+    "assumption": "Normalize each volume by opening account size, then apply the existing common fill fraction",
+    "control": "10 million against 50 million with one identical review, price path and participation ceiling",
+    "expected": "At 10% of 25 million the large account trades 2.5 million per leg and cancels 0.075 opening NAV on each",
+    "adverse": "Zero and nonbinding limits, invalid volume and a rising final price",
+    "check": "research/test_library.py#test_capacity",
+    "files": [
+      "examples/capacity.rs",
+      "research/library.py",
+      "research/projects/capacity/window.json",
+      "research/test_library.py",
+      "src/execution.rs"
+    ],
+    "verdict": "Both accounts reconcile under the declared execution conventions",
+    "limit": "One deterministic review with free endowment and no exit trade, impact or queue position",
+    "review": "docs/reviews/2026-12-19-research-library.md",
+    "digest": "a5141abc5ba29301f58226a484789ee3b83484d422657ecb30a3788591822739"
+  },
+  {
+    "id": "project_replay",
+    "question": "Can each declared comparison be checked again without selecting on its holdout?",
+    "note": "research/projects/rule-selection/README.md",
+    "source": "Bailey et al., pp. 6–7",
+    "units": "Primary metric in native units and paired changes, return and drawdown shown in percentage points",
+    "assumption": "Only the discovery winner receives fresh paths. Preserve snapshots and replay the selection before comparing the report",
+    "control": "Three caps on the same 12 discovery paths against uncapped weights, then 16 fresh paths for the selected cap",
+    "expected": "20% wins discovery at mean return 12.691% versus 12.506% and 12.200%. The holdout sign can change",
+    "adverse": "Reject altered input and output, a missing example, rewritten executable and reuse of an existing output folder",
+    "check": "research/test_library.py#test_run_replay_and_search",
+    "files": [
+      "research/library.py",
+      "research/projects/earnings-yield/README.md",
+      "research/projects/earnings-yield/plan.json",
+      "research/projects/fx-attribution/README.md",
+      "research/projects/fx-attribution/plan.json",
+      "research/projects/passenger-proxy/README.md",
+      "research/projects/rebalance-cost/README.md",
+      "research/projects/rebalance-cost/plan.json",
+      "research/projects/rule-selection/search.json",
+      "research/projects/sector-shock/README.md",
+      "research/projects/sector-shock/plan.json",
+      "research/projects/signal-delay/README.md",
+      "research/projects/signal-delay/plan.json",
+      "research/test_library.py",
+      "src/cli/search.rs",
+      "verification/airport_exposure.csv",
+      "verification/airport_exposure.py"
+    ],
+    "verdict": "Retain the launcher for independent replay of one declared batch",
+    "limit": "A saved batch cannot detect other searches. Same-engine replay cannot independently validate the economic model.",
+    "review": "docs/reviews/2026-12-19-research-library.md",
+    "digest": "a7dbc58f071e9fbee25a621caacdcfee735ea029edf08f753eac85e94019d2a2"
   }
 ]
