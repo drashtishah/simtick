@@ -23,6 +23,18 @@ cargo build --locked --release
 
 This example tests whether limiting each stock to 40% spreads the money more evenly across four companies.
 
+## Try a hedge fund research question
+
+The [project library](research/README.md) has eight worked studies. Start with a value screen that puts the entire book in one industry, a stale financial report or a rebalance that exceeds available volume. Each brief includes the assumptions, evidence and an experiment that can reverse the result.
+
+```sh
+cargo build --locked --release --bin simtick --example capacity
+python3 research/library.py run all --out .simtick/desk-01
+python3 research/library.py verify .simtick/desk-01
+```
+
+Open `.simtick/desk-01/report.md`. Use another output directory for a new run. The [feature list](research/features.md) records where these exercises need more realistic data or portfolio rules.
+
 ## Choose how to generate a market
 
 Keep the fictional default or choose one of [199 economy profiles and 48 aggregates](docs/research/worldwide.md), including the world. The calibrated mode uses annual GDP growth for the common sales trend and shared shock scale. The stock paths stay synthetic.

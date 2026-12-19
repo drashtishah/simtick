@@ -48,3 +48,7 @@ cargo test --locked --lib --bins --tests -- --list | python3 verification/method
 ```
 
 Formatting and Clippy passed. All 226 ordinary Rust tests passed. The separate release calibration was unchanged and was outside this review. The launcher tests exercised all eight cases, altered saved files, duplicate destinations, a custom null, invalid settings and order-size reversals. The `account_size` and `project_replay` records bind the new example, application inputs and tests to their claims. The register now tracks Python files in the library and every JSON declaration under its projects directory. The trusted source for any new research assumption remains its own methodology review.
+
+## Reviewed checkpoint
+
+[c76d450](https://github.com/drashtishah/simtick/commit/c76d45029e855c047acd21352288f8e245a1af0d) contains the library, feature requests, order-size wrapper, tests and fixes above. All four library tests and ten register tests passed. The 41 method records matched their fingerprints and compiled checks. The examples use the existing 0.10.0 engine and do not change its generator or account defaults.

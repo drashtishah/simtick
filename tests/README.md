@@ -7,6 +7,8 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo build --locked
+cargo build --locked --example capacity
+SIMTICK_PROFILE=debug python3 research/test_library.py -v
 python3 verification/oracle.py -v
 python3 verification/delayed.py -v
 python3 verification/cost_sensitivity.py

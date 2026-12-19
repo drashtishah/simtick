@@ -24,6 +24,10 @@ Ordered from the [scenario evidence review](reviews/2026-12-18-scenarios.md) and
 - [x] Separate [group pricing, volume and translation](research/price-bridge.md). Withhold the FX-only verdict where companies combine effects. Check dated [Japanese retail activity](research/asia-activity.md) and [UK and Irish make registrations](research/auto-demand.md). The proposed adjustments missed their thresholds.
 - [x] Record the [independent source, arithmetic and engine reviews](reviews/2026-12-18-exposure.md). Retain the existing defaults. These four panels are closed to tuning.
 
+## Hedge fund research projects
+
+The [sample library](../research/README.md) connects eight public research questions to working examples. Its [prioritized feature list](../research/features.md) records each request, current limit and acceptance test. Start with field-level release dates and sector-matched controls. The [independent review](reviews/2026-12-19-research-library.md) records what reversed the conclusions.
+
 ## Open research and engineering priorities
 
 1. **Separate sales volume from currency translation.** Find firms with separately disclosed FX, scope, volume and price contributions and consistent regional coverage. Freeze a new panel, reporting dates and a later comparison before scoring. Require comparable registration definitions before a factory-new comparison.
