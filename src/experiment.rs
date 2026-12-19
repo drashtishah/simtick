@@ -97,11 +97,14 @@ fn invalid(field: &str, problem: impl Into<String>, hint: &str) -> Error {
     Error::new("invalid_experiment", field, problem, hint)
 }
 
-fn check_strategy(strategy: &Strategy, company_count: usize, at: &str) -> Result<()> {
-    strategy.validate(company_count).map_err(|mut e| {
-        e.field = format!("{at}.{}", e.field.trim_start_matches("strategy."));
-        e
-    })
+fn check_strategy(strategy: &Strategy, scenario: &Scenario, at: &str) -> Result<()> {
+    strategy
+        .validate(scenario.companies.len())
+        .and_then(|()| strategy.check_sectors(scenario.companies.iter().map(|c| c.sector.as_str())))
+        .map_err(|mut e| {
+            e.field = format!("{at}.{}", e.field.trim_start_matches("strategy."));
+            e
+        })
 }
 
 impl Plan {
@@ -152,11 +155,10 @@ impl Plan {
                 "Use a rule or carbon-price comparison, or specify fictional rates",
             ));
         }
-        let company_count = scenario.companies.len();
-        check_strategy(&self.control, company_count, "control")?;
+        check_strategy(&self.control, scenario, "control")?;
         match &self.comparison {
             Comparison::Rule { field, variant } => {
-                check_strategy(variant, company_count, "comparison.variant")?;
+                check_strategy(variant, scenario, "comparison.variant")?;
                 let field = field.as_str();
                 let control_fields = json!(self.control);
                 let variant_fields = json!(variant);

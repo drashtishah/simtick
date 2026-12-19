@@ -53,3 +53,23 @@ For example, two companies trading at 12 times earnings both yield 1/12. At seed
 Set `signal_lag_months` to 1 for a monthly delay. Both accounts start endowed using month 0. At a scheduled close `t > 0`, use prices and financials as observed at `t − lag` to compute target weights. Fill those weights at month t prices. Hold if the observation would predate month 0. A lag of 1 therefore allows a month 1 reset to the original weights. Each record labels the observation as `signal_month`, or null on holds. Inspect a delayed reset to see its `lagged_signal` next to the fill frame.
 
 This is a fixed delay of the entire signal. A release calendar with mixed reporting delays and revised financials would need separate availability dates. A lagged market-cap strategy can trade even with fixed shares because it reverts to older targets. The [portfolio research note](../../docs/research/portfolio-methods.md) explains the timing test.
+
+## Match fixed sector weights
+
+```json
+{
+  "weighting": {
+    "sector": {
+      "budgets": {"metals": 0.6, "health": 0.4},
+      "score": {"div": ["earnings", "market_cap"]},
+      "top_per_sector": 1
+    }
+  },
+  "rebalance_months": 2,
+  "cost_bps": 10
+}
+```
+
+Use one positive target for every sector. Targets must total one within 1e−12. The engine normalizes accepted rounding differences. It corrects any final summation residual on the largest holding so repeating a reset at flat prices cannot compound a rounding gain. Stock classifications must remain fixed. The rule uses the same score, tie policy and signal calendar as an unrestricted account. It ranks eligible stocks inside each sector and weights them proportionally within its budget. Omit `top_per_sector` for all positive scores. The limit is a maximum. Zero eligible names in a required sector stops the run. Leave global `top_k` and `cap` unset.
+
+The ordinary account marks all holdings before trading and computes turnover and fees once across the book. The first allocation is free. The [worked example](../../research/projects/sector-neutral/) distinguishes deviation from a fixed target from the difference between two live portfolios. One example of the distinction is a 20% decline in metals that moves both portfolios to 54.55% metals. Active weight is zero while each is 5.45 percentage points below target.

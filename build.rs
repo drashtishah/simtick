@@ -53,6 +53,7 @@ fn main() {
         "Cargo.lock",
         "rust-toolchain.toml",
         "scenarios/carbon.json",
+        "research/projects/sector-neutral/plan.json",
         "scenarios/wdi-growth.json",
         "src",
     ];

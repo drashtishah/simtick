@@ -159,7 +159,7 @@ pub(super) fn supported_build(engine: &str, generator: &str, build: Option<&Buil
             generator == "annual-pe-v2" && build.is_some_and(Build::well_formed)
         }
         "0.4.1" => generator == "annual-pe-v3" && build.is_some_and(Build::well_formed),
-        "0.5.0" | "0.6.0" | "0.7.0" | "0.8.0" | "0.9.0" => {
+        "0.5.0" | "0.6.0" | "0.7.0" | "0.8.0" | "0.9.0" | "0.10.0" => {
             generator == "annual-pe-v4" && build.is_some_and(Build::well_formed)
         }
         ENGINE => generator == GENERATOR && build.is_some_and(Build::well_formed),
@@ -197,18 +197,25 @@ pub(super) fn verify_selected(
     let supported_mode = match &plan.scenario.generation {
         Generation::Fictional { .. } => true,
         Generation::International { world } => {
-            matches!(manifest.engine.as_str(), "0.9.0" | ENGINE)
+            matches!(manifest.engine.as_str(), "0.9.0" | "0.10.0" | ENGINE)
                 || (manifest.engine == "0.8.0" && !world.uses_extensions())
         }
         _ => matches!(
             manifest.engine.as_str(),
-            "0.7.0" | "0.8.0" | "0.9.0" | ENGINE
+            "0.7.0" | "0.8.0" | "0.9.0" | "0.10.0" | ENGINE
         ),
     };
     if !supported_mode {
         return Err(mismatch("plan.json"));
     }
     let design = plan.validate()?;
+    if manifest.engine != ENGINE
+        && [&plan.control, &design.strategy]
+            .iter()
+            .any(|s| matches!(s.weighting, simtick::backtest::Weighting::Sector(_)))
+    {
+        return Err(mismatch("plan.json"));
+    }
     let mut expected: BTreeSet<_> = ["plan.json", "review.json", "summary.json", "planning.json"]
         .map(String::from)
         .into();
@@ -220,7 +227,16 @@ pub(super) fn verify_selected(
     {
         if !matches!(
             manifest.engine.as_str(),
-            "0.3.0" | "0.4.0" | "0.4.1" | "0.5.0" | "0.6.0" | "0.7.0" | "0.8.0" | "0.9.0" | ENGINE
+            "0.3.0"
+                | "0.4.0"
+                | "0.4.1"
+                | "0.5.0"
+                | "0.6.0"
+                | "0.7.0"
+                | "0.8.0"
+                | "0.9.0"
+                | "0.10.0"
+                | ENGINE
         ) {
             return Err(mismatch(lineage::FILE));
         }
@@ -295,6 +311,7 @@ mod tests {
         assert!(supported_build("0.6.0", "annual-pe-v4", Some(&build)));
         assert!(supported_build("0.8.0", "annual-pe-v4", Some(&build)));
         assert!(supported_build("0.9.0", "annual-pe-v4", Some(&build)));
+        assert!(supported_build("0.10.0", "annual-pe-v4", Some(&build)));
         assert!(supported_build("0.7.0", "annual-pe-v4", Some(&build)));
         assert!(!supported_build("0.6.0", "annual-pe-v3", Some(&build)));
         assert!(!supported_build(ENGINE, "annual-pe-v3", Some(&build)));

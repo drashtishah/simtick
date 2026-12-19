@@ -14,6 +14,7 @@ pub(super) enum Example {
     Custom,
     Lag,
     Sector,
+    SectorNeutral,
     International,
     Regional,
 }
@@ -40,6 +41,11 @@ pub(super) fn example(which: Example) -> Result<Plan> {
     };
     match which {
         Example::Cap => {}
+        Example::SectorNeutral => {
+            return parse(include_bytes!(
+                "../../research/projects/sector-neutral/plan.json"
+            ));
+        }
         Example::International | Example::Regional => {
             let regional = matches!(which, Example::Regional);
             plan.scenario = plan

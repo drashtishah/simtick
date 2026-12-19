@@ -6,7 +6,6 @@ Updated 19 December 2026. These are proposed changes, ordered by how easily the 
 
 | Order | Change | Evidence and current boundary | Acceptance check |
 | --- | --- | --- | --- |
-| 2 | Add benchmark-relative sector constraints and exposure reporting | The [earnings screen](projects/earnings-yield/) picked only metals. A [sector shock](projects/sector-shock/) moved some capped weight into peers. [Industry-neutral research](https://www.aqr.com/-/media/AQR/Documents/Insights/Journal-Article/FAJ-LowRisk-Investing-Without-Industry-Bets.pdf#page=1) motivates a within-industry control. A maximum weight cannot guarantee a sector target. | Match a 60/40 sector benchmark at resets, rank inside sectors, report drift separately and reject a sector with no eligible names. An equal industry-wide shock on identical sector weights gives zero active gross return for that interval. |
 | 3 | Connect dated membership, corporate actions and execution windows to saved CLI plans | The [capacity](projects/capacity/) example needs separate Rust code. The [rebalance](projects/rebalance-cost/) strategy pays a flat rate. [Two Sigma’s event sample](https://www.twosigma.com/articles/share-buybacks-a-brief-investigation/) needs historical constituents and announcements. [Point72’s trading role](https://job-boards.greenhouse.io/point72/jobs/8470606002) includes execution cost analysis. | Make one saved run reproduce announcement vs effective dates, splits, dividends, intended orders, participation, rejected or cancelled shares and spread, slippage and impact costs. The 50 million example must leave 3.75 million unfilled on each leg. |
 | 4 | Add a separate signed-position account with short borrow, financing, cash and margin | [AQR’s long/short design question](https://www.aqr.com/Insights/Research/Alternative-Thinking/Key-Design-Choices-in-Long-Short-Equity) compares individual shorts and an index hedge. Two long-only backtests do not finance one another. | A 100 long / 100 short book with NAV 100 reports 200% gross and 0% net. Flat prices leave borrow and financing costs. Reject unavailable locates and exercise a margin breach. Preserve the existing long-only control. |
 
@@ -25,10 +24,11 @@ Updated 19 December 2026. These are proposed changes, ordered by how easily the 
 | Feature | What now works | Remaining limits |
 | --- | --- | --- |
 | 1 | [Report vintages](projects/report-vintages/) separates publication, delivery, revisions and next-close fills. Compare [signal delay](projects/signal-delay/) for the original whole-month lag. | Two fields, one fictional calendar and one profitability rule in a Rust example. General plans still need field-level timing, exchange calendars and explicit missing-data policies. |
+| 2 | [Sector matching](projects/sector-neutral/) ranks separately and restores fixed benchmark weights at resets. It tests the [earnings screen](projects/earnings-yield/) and [sector shock](projects/sector-shock/) concerns. Equal industry shocks at matched weights have zero active gross return. The history shows drift and rejects an empty eligible sector. | A dynamic parent index, combined name and sector constraints, and changing classifications remain open. |
 
 ## Already added in this library
 
-- [x] Provide nine reproducible research briefs, including a dated company comparison and a separate order-size example.
+- [x] Provide ten reproducible research briefs, including a dated company comparison and a separate order-size example.
 - [x] Validate inputs and check dependencies before launching selection. Preserve snapshots, run IDs, unsuccessful candidates, attribution and blind prompts. Verify a saved search without drawing another holdout.
 - [x] Compare account sizes at constant currency volume, with an adverse final-price path and a no-trading check. Only the sample wrapper is new. The [existing fill model](../docs/research/execution.md) still owns all trade calculations.
 

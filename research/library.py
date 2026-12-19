@@ -1,6 +1,7 @@
 """Run a research brief with the local Simtick build. No portfolio math lives here."""
 import argparse
 import hashlib
+import html
 import json
 import os
 from pathlib import Path
@@ -176,7 +177,21 @@ def handle(slug, folder, checked, record=None, case=None):
     refs["sha256"] = {n: digest(folder / n) for n in names}
     if record is not None:
         require(record == refs, f"Evidence mismatch in {slug}")
-    return refs, brief(slug, files["result.json"])
+    lines = brief(slug, files["result.json"])
+    if "attribution.json" in files:
+        seed = files["attribution.json"]["overall"]["seeds"][0]
+        exposure = seed["first"].get("sector_exposure")
+        if exposure:
+            lines[0] = lines[0].replace("· 1 pairs ·", "· 1 pair ·").replace(
+                "All shocks are zero.", "No random shocks.")
+            lines.append(f"Sector weights at the last close of seed {seed['seed']}. "
+                         "Active is variant minus control. See Attribution for every close.")
+            for name, row in exposure[-1]["sectors"].items():
+                weights = row["after_trade"]
+                safe = html.escape(json.dumps(name, ensure_ascii=False)[1:-1]).replace("`", "&#96;")
+                lines.append(f"<code>{safe}</code> · control {weights['control']:.2%} · "
+                             f"variant {weights['variant']:.2%} · active {weights['active']*100:+.2f} pp")
+    return refs, lines
 
 
 def prepare(slug, folder, replacement):

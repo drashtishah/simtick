@@ -42,6 +42,94 @@ pub enum Weighting {
     Market,
     Equal,
     Score(Expr),
+    /// Rank positive scores independently inside each declared sector.
+    Sector(
+        #[serde(deserialize_with = "named_sector")]
+        #[schemars(with = "SectorSelection")]
+        SectorSelection,
+    ),
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SectorSelection {
+    /// Fraction of the entire account assigned to each sector at a reset.
+    #[serde(deserialize_with = "unique_budgets")]
+    #[schemars(with = "BTreeMap<String, f64>")]
+    pub budgets: BTreeMap<String, PortfolioWeight>,
+    pub score: Expr,
+    #[serde(default)]
+    #[schemars(range(min = 1))]
+    pub top_per_sector: Option<usize>,
+}
+
+// Serde also accepts positional arrays for structs. Preserve the schema's
+// named fields and duplicate detection without a lossy JSON value round trip.
+fn named_sector<'de, D: serde::Deserializer<'de>>(
+    reader: D,
+) -> std::result::Result<SectorSelection, D::Error> {
+    use serde::de::{MapAccess, Visitor, value::MapAccessDeserializer};
+    struct Named;
+    impl<'de> Visitor<'de> for Named {
+        type Value = SectorSelection;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("a sector rule with named fields")
+        }
+        fn visit_map<A: MapAccess<'de>>(
+            self,
+            map: A,
+        ) -> std::result::Result<Self::Value, A::Error> {
+            SectorSelection::deserialize(MapAccessDeserializer::new(map))
+        }
+    }
+    reader.deserialize_map(Named)
+}
+
+// Validation tolerates rounded input. Never invest the rounding residual
+// anew at every close. Use this same target for reporting and allocation.
+fn normalized(budgets: &BTreeMap<String, PortfolioWeight>) -> BTreeMap<String, PortfolioWeight> {
+    let total = super::sum_weights(budgets.values().copied());
+    budgets
+        .iter()
+        .map(|(name, weight)| (name.clone(), PortfolioWeight::new(weight.value() / total)))
+        .collect()
+}
+
+impl Weighting {
+    /// Effective sector fractions of a validated strategy, after rounding correction.
+    pub fn sector_targets(&self) -> Option<BTreeMap<String, PortfolioWeight>> {
+        match self {
+            Self::Sector(rule) => Some(normalized(&rule.budgets)),
+            _ => None,
+        }
+    }
+}
+
+// Do not let the JSON map keep only the last of two conflicting mandates.
+fn unique_budgets<'de, D: serde::Deserializer<'de>>(
+    reader: D,
+) -> std::result::Result<BTreeMap<String, PortfolioWeight>, D::Error> {
+    use serde::de::{Error as _, MapAccess, Visitor};
+    struct Budgets;
+    impl<'de> Visitor<'de> for Budgets {
+        type Value = BTreeMap<String, PortfolioWeight>;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("one target weight per sector")
+        }
+        fn visit_map<A: MapAccess<'de>>(
+            self,
+            mut map: A,
+        ) -> std::result::Result<Self::Value, A::Error> {
+            let mut weights = BTreeMap::new();
+            while let Some((sector, weight)) = map.next_entry()? {
+                if weights.insert(sector, weight).is_some() {
+                    return Err(A::Error::custom("duplicate sector budget"));
+                }
+            }
+            Ok(weights)
+        }
+    }
+    reader.deserialize_map(Budgets)
 }
 
 /// A positive score is both an eligibility test and a relative weight.
@@ -105,8 +193,61 @@ impl Strategy {
                 "Choose a fraction between 1 / selected count and 1",
             ));
         }
-        if let Weighting::Score(expr) = &self.weighting {
-            expr.validate(1, &mut 255)?;
+        match &self.weighting {
+            Weighting::Sector(SectorSelection {
+                budgets,
+                score,
+                top_per_sector,
+            }) => {
+                if self.cap.is_some() || self.top_k.is_some() {
+                    return Err(invalid(
+                        "weighting.sector",
+                        "Global cap and top_k cannot be combined with sector budgets",
+                        "Omit both and use top_per_sector for a local cutoff",
+                    ));
+                }
+                if matches!(top_per_sector, Some(k) if *k == 0 || *k > universe) {
+                    return Err(invalid(
+                        "weighting.sector.top_per_sector",
+                        "Invalid sector cutoff",
+                        "Choose a positive count up to the universe size, or omit for all positive scores",
+                    ));
+                }
+                if budgets.is_empty()
+                    || budgets.len() > universe
+                    || budgets.iter().any(|(name, w)| {
+                        name.trim().is_empty()
+                            || name.len() > 96
+                            || !w.value().is_normal()
+                            || w.value() <= 0.
+                            || w.value() > 1.
+                    })
+                    || (super::sum_weights(budgets.values().copied()) - 1.).abs() > 1e-12
+                {
+                    return Err(invalid(
+                        "weighting.sector.budgets",
+                        "Invalid sector budgets",
+                        "Declare a positive weight for every sector, summing to one within 1e-12",
+                    ));
+                }
+                score.validate(1, &mut 255)?;
+            }
+            Weighting::Score(expr) => expr.validate(1, &mut 255)?,
+            _ => {}
+        }
+        Ok(())
+    }
+
+    pub(crate) fn check_sectors<'a>(&self, labels: impl Iterator<Item = &'a str>) -> Result<()> {
+        if let Weighting::Sector(SectorSelection { budgets, .. }) = &self.weighting {
+            let actual: std::collections::BTreeSet<_> = labels.collect();
+            if !actual.into_iter().eq(budgets.keys().map(String::as_str)) {
+                return Err(invalid(
+                    "weighting.sector.budgets",
+                    "Sector budgets differ from the stock universe",
+                    "Match the sector names exactly, with no missing or extra sectors",
+                ));
+            }
         }
         Ok(())
     }
@@ -209,12 +350,92 @@ pub(crate) struct Decision {
 
 pub(crate) fn decide(stocks: &[Stock], rule: &Strategy, month: u32) -> Result<Decision> {
     let mut decision = Decision::default();
+    if let Weighting::Sector(SectorSelection {
+        budgets,
+        top_per_sector,
+        ..
+    }) = &rule.weighting
+    {
+        rule.check_sectors(stocks.iter().map(|s| s.sector.as_str()))?;
+        let mut groups = BTreeMap::<&str, Vec<&Stock>>::new();
+        for stock in stocks {
+            groups.entry(&stock.sector).or_default().push(stock);
+        }
+        let targets = normalized(budgets);
+        for (name, members) in groups {
+            let mut group = allocate(members, rule, *top_per_sector, month).map_err(|mut e| {
+                e.message = format!("Sector {name} at signal month {month}. {}", e.message);
+                e
+            })?;
+            let budget = targets[name].value();
+            for weight in group.targets.values_mut() {
+                let scaled = weight.value() * budget;
+                if weight.value() > 0. && !scaled.is_normal() {
+                    return Err(invalid(
+                        "weighting.sector.budgets",
+                        format!("Lost positive weight in {name} at month {month}"),
+                        "Reduce the score and budget range",
+                    ));
+                }
+                *weight = PortfolioWeight::new(scaled);
+            }
+            decision.targets.extend(group.targets);
+            decision.scores.extend(group.scores);
+            decision.reasons.extend(group.reasons);
+        }
+        reconcile_budget(&mut decision)?;
+        return Ok(decision);
+    }
+    allocate(stocks, rule, rule.top_k, month)
+}
+
+// A one-bit deficit at every reset compounds even with flat prices. Include
+// the unit budget inside the compensated sum to retain the low bits of the
+// residual. Assign it only to the largest position, with ID as the tie break.
+fn reconcile_budget(decision: &mut Decision) -> Result<()> {
+    let weights = &mut decision.targets;
+    if super::sum_weights(weights.values().copied()) == 1. {
+        return Ok(());
+    }
+    let precision = || {
+        invalid(
+            "weighting.sector.budgets",
+            "Sector allocation precision loss",
+            "Reduce the score range",
+        )
+    };
+    let residual = crate::numeric::sum(weights.values().map(|w| w.value()).chain([-1.]));
+    let largest = weights
+        .values_mut()
+        .max_by(|a, b| a.value().total_cmp(&b.value()))
+        .ok_or_else(precision)?;
+    let corrected = largest.value() - residual;
+    if !(0.0..=1.0).contains(&corrected) || !corrected.is_normal() {
+        return Err(precision());
+    }
+    *largest = PortfolioWeight::new(corrected);
+    if super::sum_weights(weights.values().copied()) != 1. {
+        return Err(precision());
+    }
+    Ok(())
+}
+
+// Share cutoff, tie, score and normalization semantics across both universes.
+fn allocate<'a>(
+    stocks: impl IntoIterator<Item = &'a Stock>,
+    rule: &Strategy,
+    top_k: Option<usize>,
+    month: u32,
+) -> Result<Decision> {
+    let mut decision = Decision::default();
     let mut ranked = Vec::new();
     for stock in stocks {
         let score = match &rule.weighting {
             Weighting::Market => Expr::MarketCap.eval(stock),
             Weighting::Equal => Some(1.0),
-            Weighting::Score(expr) => expr.eval(stock),
+            Weighting::Score(expr) | Weighting::Sector(SectorSelection { score: expr, .. }) => {
+                expr.eval(stock)
+            }
         }
         .ok_or_else(|| {
             invalid(
@@ -236,7 +457,7 @@ pub(crate) fn decide(stocks: &[Stock], rule: &Strategy, month: u32) -> Result<De
         }
     }
     ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(b.0)));
-    if let Some(k) = rule.top_k {
+    if let Some(k) = top_k {
         resolve_cutoff(&mut ranked, k);
         for (id, _) in ranked.iter().skip(k) {
             decision

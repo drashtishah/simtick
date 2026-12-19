@@ -1,6 +1,7 @@
 //! Reconstruct a close from saved evidence without rerunning the generator.
 use super::ids::RunId;
 use super::io::load;
+use super::sectors::Sectors;
 use serde::Serialize;
 use serde_json::{Value, json};
 use simtick::{
@@ -31,10 +32,16 @@ pub(super) fn inspect(dir: &Path, seed: u64, month: Option<u32>) -> Result<Value
     let evidence = Evidence::read(&dir, &plan)?;
     let control = close(&evidence.control_market, &evidence.control, month)?;
     let variant = close(evidence.variant_market(), &evidence.variant, month)?;
-    Ok(json!({
+    let mut result = json!({
         "seed": seed, "month": month, "control": control, "variant": variant,
         "net_return_delta": variant.net_return.value() - control.net_return.value()
-    }))
+    });
+    if let Some(sectors) = Sectors::from_plan(&plan) {
+        let exposure = sectors.at(&control, &variant)?;
+        result["net_return_delta"] = json!(exposure.net_active_return);
+        result["sector_exposure"] = json!(exposure);
+    }
+    Ok(result)
 }
 
 pub(super) struct Evidence {
@@ -68,15 +75,15 @@ impl Evidence {
 #[derive(Serialize)]
 pub(super) struct Close<'a> {
     #[serde(flatten)]
-    frame: &'a Frame,
-    record: &'a Record,
+    pub(super) frame: &'a Frame,
+    pub(super) record: &'a Record,
     #[serde(skip_serializing_if = "Option::is_none")]
     lagged_signal: Option<&'a Frame>,
     pub(super) opening_nav: Nav,
     pub(super) contributions: BTreeMap<&'a str, Contribution>,
-    gross_return: ReturnFraction,
+    pub(super) gross_return: ReturnFraction,
     cost_return: ReturnFraction,
-    net_return: ReturnFraction,
+    pub(super) net_return: ReturnFraction,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) attribution_warning: Option<String>,
 }

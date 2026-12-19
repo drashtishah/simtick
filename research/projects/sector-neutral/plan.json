@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "question": "With identical sector budgets, what does holding only the highest earnings yield in each sector cost when that metal producer absorbs a new charge?",
+  "hypothesis": "Both portfolios lose the same amount in a sector-wide slump. The concentrated portfolio then trails by more than four percentage points over three months.",
+  "primary": "net_return",
+  "seeds": [
+    67001
+  ],
+  "control": {
+    "weighting": {
+      "sector": {
+        "budgets": {
+          "metals": 0.6,
+          "health": 0.4
+        },
+        "score": {
+          "div": [
+            "earnings",
+            "market_cap"
+          ]
+        },
+        "top_per_sector": 2
+      }
+    },
+    "rebalance_months": 2,
+    "cost_bps": 10
+  },
+  "comparison": {
+    "kind": "rule",
+    "field": "weighting",
+    "variant": {
+      "weighting": {
+        "sector": {
+          "budgets": {
+            "metals": 0.6,
+            "health": 0.4
+          },
+          "score": {
+            "div": [
+              "earnings",
+              "market_cap"
+            ]
+          },
+          "top_per_sector": 1
+        }
+      },
+      "rebalance_months": 2,
+      "cost_bps": 10
+    }
+  },
+  "scenario": {
+    "companies": [
+      {
+        "id": "ore",
+        "sector": "metals",
+        "revenue": 10000000,
+        "margin": 0.1,
+        "shares": 1000000,
+        "pe": 5,
+        "tonnes": 1000,
+        "pass_through": 0
+      },
+      {
+        "id": "rock",
+        "sector": "metals",
+        "revenue": 10000000,
+        "margin": 0.1,
+        "shares": 1000000,
+        "pe": 10,
+        "tonnes": 0,
+        "pass_through": 0
+      },
+      {
+        "id": "care",
+        "sector": "health",
+        "revenue": 10000000,
+        "margin": 0.1,
+        "shares": 1000000,
+        "pe": 12,
+        "tonnes": 0,
+        "pass_through": 0
+      },
+      {
+        "id": "well",
+        "sector": "health",
+        "revenue": 10000000,
+        "margin": 0.1,
+        "shares": 1000000,
+        "pe": 24,
+        "tonnes": 0,
+        "pass_through": 0
+      }
+    ],
+    "noise": {
+      "market": 0,
+      "sector": 0,
+      "company": 0
+    },
+    "phases": [
+      {
+        "name": "metals slump",
+        "months": 1,
+        "monthly_growth": 0,
+        "sector_growth": {
+          "metals": -0.2
+        },
+        "carbon_price": 0
+      },
+      {
+        "name": "pause",
+        "months": 1,
+        "monthly_growth": 0,
+        "carbon_price": 0
+      },
+      {
+        "name": "carbon charge",
+        "months": 1,
+        "monthly_growth": 0,
+        "carbon_price": 200
+      }
+    ]
+  }
+}

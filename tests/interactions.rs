@@ -1,6 +1,6 @@
 //! Combinations small enough to enumerate, including every interaction on this grid.
 use simtick::{
-    backtest::{Expr, Strategy, Weighting, run},
+    backtest::{Expr, SectorSelection, Strategy, Weighting, run},
     generator::{Market, generate},
     scenario::Scenario,
     units::{BasisPoints, PortfolioWeight},
@@ -38,7 +38,7 @@ fn check_pair(original: &Market, requoted: &Market, rule: &Strategy) {
                 let expected = match rule.weighting {
                     Weighting::Market => s.equity_value,
                     Weighting::Equal => 1.,
-                    Weighting::Score(_) => s.earnings / s.revenue,
+                    Weighting::Score(_) | Weighting::Sector(_) => s.earnings / s.revenue,
                 };
                 ranking.push((&s.id, expected));
                 assert!(
@@ -94,10 +94,22 @@ fn lag_fees_and_selection_are_invariant_to_share_units() {
     for weighting in [
         Weighting::Equal,
         Weighting::Market,
-        Weighting::Score(margin),
+        Weighting::Score(margin.clone()),
+        Weighting::Sector(SectorSelection {
+            budgets: [
+                ("materials".to_owned(), PortfolioWeight::new(0.6)),
+                ("apparel".to_owned(), PortfolioWeight::new(0.4)),
+            ]
+            .into(),
+            score: margin,
+            top_per_sector: None,
+        }),
     ] {
         for top_k in [None, Some(2)] {
             for cap in [None, Some(PortfolioWeight::new(0.5))] {
+                if matches!(weighting, Weighting::Sector(_)) && (top_k.is_some() || cap.is_some()) {
+                    continue;
+                }
                 for signal_lag_months in [0, 1, 3] {
                     for rebalance_months in [1, 2] {
                         for cost_bps in [0., 125.] {
@@ -117,7 +129,7 @@ fn lag_fees_and_selection_are_invariant_to_share_units() {
             }
         }
     }
-    assert_eq!(cases, 144);
+    assert_eq!(cases, 156);
     // Negative control. A raw-price strategy *should* respond to the new quote.
     let price_rule = Strategy {
         weighting: Weighting::Score(Expr::Price),

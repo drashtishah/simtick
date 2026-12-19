@@ -15,7 +15,7 @@ pub(super) fn capabilities() -> Value {
         "scope": "Offline paired experiments on fictional monthly equity paths. Results depend on model inputs and do not forecast real returns.",
         "usage": "simtick [--project DIR] [--json] COMMAND. JSON by default. PLAN is a JSON file or - for stdin.",
         "commands": [
-            "capabilities", "economies [CODE]", "example [cap|carbon|custom|lag|sector|international|regional] [--mode MODE] [--economy CODE] [--loss-pct P --phase N]", "schema [--scenario|--search]", "generate [SCENARIO] --seed S [--month M | --full] [--mode MODE] [--economy CODE] [--loss-pct P --phase N]", "validate PLAN",
+            "capabilities", "economies [CODE]", "example [cap|carbon|custom|lag|sector|sector-neutral|international|regional] [--mode MODE] [--economy CODE] [--loss-pct P --phase N]", "schema [--scenario|--search]", "generate [SCENARIO] --seed S [--month M | --full] [--mode MODE] [--economy CODE] [--loss-pct P --phase N]", "validate PLAN",
             "exposure FILE", "exposure --example", "exposure --schema",
             "search --example", "search FILE [--validate]", "search --verify SEARCH_ID",
             "review --plan PLAN", "run PLAN", "status [--run ID]", "history [--details]", "cost-sensitivity [--run ID] [--cost-bps BPS]",
@@ -55,7 +55,8 @@ pub(super) fn capabilities() -> Value {
         "search":"Start with search --example. Set one rule plan and additional variants changing the same field. Prefer higher or lower variant_mean of the primary measure. The earliest candidate within 1e-12 of the best wins. Use search FILE --validate first. Each search saves all runs in a separate project under searches/ID. Use the returned project for run commands and the original project for search --verify ID. Keep failed attempts and all discovery results. Report the fresh holdout separately. Repeated selection on holdouts biases inference.",
         "strategy_defaults": Strategy::default(),
         "weighting": {
-            "choices": ["market", "equal", {"score":{"div":["earnings","market_cap"]}}],
+            "choices": ["market", "equal", {"score":{"div":["earnings","market_cap"]}},{"sector":{"budgets":{"metals":0.6,"health":0.4},"score":{"div":["earnings","market_cap"]},"top_per_sector":1}}],
+            "sector":"Use exact sector names and positive target fractions totaling one. Rank positive scores within each sector at resets. Omit cap and top_k. Empty eligible sectors fail. Inspect sector_exposure for target drift and variant minus control weights.",
             "operands": ["price","shares","market_cap","earnings","revenue","carbon_cost",{"constant":2}],
             "syntax": "Nest two operands under add, sub, mul, div, min or max. Only stock data from the signal month. Check units yourself. Max 16 levels and 255 nodes. Undefined arithmetic fails.",
             "selection": "Rank positive scores descending. Group scores within 8 × binary64 epsilon relative to each descending group leader. Break cutoff ties by ascending ID and retain original scores for weights. Keep up to top_k and weight proportionally. Redistribute excess above cap proportionally. Too few eligible stocks to invest fully fails."
@@ -154,11 +155,17 @@ pub(super) fn checklist(plan: &Plan, run_id: Option<&RunId>) -> Value {
     ];
     if strategies
         .iter()
-        .any(|s| matches!(s.weighting, Weighting::Score(_)))
+        .any(|s| matches!(s.weighting, Weighting::Score(_) | Weighting::Sector(_)))
     {
         checks.push(
             "Recompute scores from stock inputs, check units, divisors and nonpositive exclusions.",
         );
+    }
+    if strategies
+        .iter()
+        .any(|s| matches!(s.weighting, Weighting::Sector(_)))
+    {
+        checks.push("Check sector budgets and within-sector ranks at each reset. Separate drift from active weights. Match the budgets across arms before interpreting a selection effect.");
     }
     if strategies.iter().any(|s| s.top_k.is_some()) {
         checks.push("Check top_k ranks and ties by stock ID.");

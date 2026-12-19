@@ -1,0 +1,13 @@
+{
+  "question": "What can still go wrong after matching sector weights?",
+  "source": "https://www.msci.com/eqb/methodology/meth_docs/MSCI_Quality_Indexes_Methodology_May2022.pdf#page=16",
+  "feature": 2,
+  "kind": "plan",
+  "data": "synthetic",
+  "check": {
+    "path": "variant_minus_control.mean",
+    "expected": -0.0439976,
+    "tolerance": 1e-12
+  },
+  "challenge": "test_sector_neutral.test_reverse_company"
+}

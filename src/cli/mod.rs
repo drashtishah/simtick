@@ -15,6 +15,7 @@ mod query;
 mod review;
 mod run;
 mod search;
+mod sectors;
 mod sensitivity;
 
 use clap::{Parser, Subcommand};

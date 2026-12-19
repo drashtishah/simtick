@@ -64,7 +64,7 @@
     "verdict": "Use as a matched diagnostic",
     "limit": "Hypothetical sensitivities",
     "review": "docs/reviews/2026-12-18-improvements.md",
-    "digest": "ea0f7c6bc10686395b88ae698f59884d2713c41fece74b7a4d9fba677cfd6650"
+    "digest": "c9dcf7fac66201819067bdbb69a18ea1dac5316aa317825064912d781e0f7f74"
   },
   {
     "id": "india",
@@ -247,7 +247,7 @@
     "verdict": "Keep strict feasibility and proportionality",
     "limit": "No liquidity or membership model here",
     "review": "docs/reviews/2026-12-18-improvements.md",
-    "digest": "a7f718bfe721d7c855ea157d5dc6cf98bea4f06aaff7b2d03d3fc2410e94ce71"
+    "digest": "ab2e99a831fb2d1baa2a536ae6d8c29a1cc98429ed68cb7ea0ca45a5e9b75cc3"
   },
   {
     "id": "accounting",
@@ -270,7 +270,7 @@
     "verdict": "Preserve explicit timing and fee convention",
     "limit": "Prices exclude corporate actions by default",
     "review": "docs/reviews/2026-12-18-perspectives.md",
-    "digest": "798fb2ebddecb6d165c43df3d0a92be2b3b882eb0fbefbb62161413f7265fcfc"
+    "digest": "14a880346d2ed28a9324154856df023f8789f242923cda9337f950249c043dcb"
   },
   {
     "id": "execution",
@@ -332,7 +332,7 @@
     "verdict": "Keep the published ceiling example and fictional groups distinct",
     "limit": "No historical constituent replication",
     "review": "docs/reviews/2026-12-18-methods.md",
-    "digest": "3de04a9f5b1ba1cc5b34b0809ad1cb348d9d2ce587f24fb3f6aa0b497a632c17"
+    "digest": "ccd68b91039f3926e9b45b557847fe60d171e723032ef20da2a749fc61e83a08"
   },
   {
     "id": "actions",
@@ -376,7 +376,7 @@
     "verdict": "Require a paired uncertainty check",
     "limit": "Does not cover model error",
     "review": "docs/reviews/2026-12-18-improvements.md",
-    "digest": "309f259341fc10b229de20ea5f8309982aeaf2dfb61d5c91311468474da9a815"
+    "digest": "204d2b92ba4f176cf37fa26ecc1a147d357141a8fbb0a9c81fa7835422972630"
   },
   {
     "id": "attribution",
@@ -398,7 +398,7 @@
     "verdict": "Use only verifiable reproducible studies",
     "limit": "Comparison by itself cannot establish causality",
     "review": "docs/reviews/2026-12-18-methods.md",
-    "digest": "3e96c377e82966d4d07f9843217f841ed42512298b0dc2e4303835e653fbfc98"
+    "digest": "b73898d1200f4f38bfa39c12d698e1d146a6365c8e5573948087e281bc62193b"
   },
   {
     "id": "fees",
@@ -462,7 +462,7 @@
     "verdict": "Keep original evidence untouched",
     "limit": "No claim of cross-platform identity",
     "review": "docs/reviews/2026-12-18-methods.md",
-    "digest": "28a8f1eacfcbeda92a11559acbbb99ff6520871ea65fc29e216d7c497b0bd8e5"
+    "digest": "b1694346a610cc0dd2d9934d11cea7ea267066cf1418bb7d14259a55492aa2fc"
   },
   {
     "id": "gdp_calibration",
@@ -492,7 +492,7 @@
     "verdict": "Keep a pinned, optional calibration for one market per scenario",
     "limit": "Aggregate GDP is a proxy. No estimate of the joint distribution of economies or individual stock returns",
     "review": "docs/reviews/2026-12-18-worldwide.md",
-    "digest": "4528a447e9affc9f2eff0f41a1896a7384b0af25812cdc131a2a159ecb0d1b01"
+    "digest": "8b905db6050c71f173444d0fd2762d6455032770c5dc751b5ac381a7f22f733c"
   },
   {
     "id": "sales_stress",
@@ -519,7 +519,7 @@
     "verdict": "Keep the explicit relative loss and verify the compounded multiplier",
     "limit": "A chosen scenario has no estimated frequency. Prices can respond differently",
     "review": "docs/reviews/2026-12-18-worldwide.md",
-    "digest": "78320c05b46581e3c1bc4b7ef9a0133a49f73a97f7c3ae3aec0b2a52856a613e"
+    "digest": "836e53de7c552bb7aff6527a82a78017ee063393da0a6aa233013a9a7619b501"
   },
   {
     "id": "euro_sales",
@@ -588,7 +588,7 @@
     "verdict": "Accept for controlled joint simulations",
     "limit": "Neither regional dependence nor betas are inferred. Annual dispersion cannot establish monthly dynamics",
     "review": "docs/reviews/2026-12-18-international.md",
-    "digest": "575562c3f424eccf87c3bd41d608001be39c3e9a6f2a5ea9d4bbb8ebad0f3518"
+    "digest": "1bb467086e35f45e9c54e7798af2265b8cfeee96cd1744351485d345ce61f1b3"
   },
   {
     "id": "fx_translation",
@@ -620,7 +620,7 @@
     "verdict": "Accept USD accounting and display the return split only when it reconciles",
     "limit": "USD example uses illustrative FX dynamics. Other reporting units have a separate review",
     "review": "docs/reviews/2026-12-18-international.md",
-    "digest": "fd2e2250ea78838c976c67e96f89b3bf12dd094ad157fa1c381d62acc2ecb709"
+    "digest": "af4278fee3bad0908137ec77008e06156be72ab74a91a9a68e60b2a04f2fe9c2"
   },
   {
     "id": "dated_sales",
@@ -687,7 +687,7 @@
     "verdict": "Paired SE met 5 bp. The observed −5.7151 bp change missed the −10 bp criterion",
     "limit": "Later monthly shock SDs are smaller. The difference cannot isolate persistence alone",
     "review": "docs/reviews/2026-12-18-validation.md",
-    "digest": "b65c51a7f4af308aa9c6c4047ff53ef5461640a707ba58ceecaf17ec2f7d8efa"
+    "digest": "8aba4484e226073d9af634b7cd62175229b1753bc0d91a16419fc8f2c4f1e8cd"
   },
   {
     "id": "regional_factor",
@@ -713,7 +713,7 @@
     "verdict": "Accept as a sensitivity model. The historical European comparison gives mixed evidence",
     "limit": "One optional region per series and independent months. Loadings are hypothetical",
     "review": "docs/reviews/2026-12-18-validation.md",
-    "digest": "32bf6119f88a8da7e0e65ae28f183c1d2ba33175d67e7a7ddd8dc59cdfdc75eb"
+    "digest": "2e38ae78acaf7d2cd543a84aef7741d3cc9f5740a36f7cfbaddad965f17d7d5e"
   },
   {
     "id": "account_currency",
@@ -743,7 +743,7 @@
     "verdict": "Accept declared base currencies and reconcile NAV at each close for proportional strategies",
     "limit": "Absolute custom thresholds require unit changes. No currency hedges, taxes or fixed remittance fees",
     "review": "docs/reviews/2026-12-18-validation.md",
-    "digest": "463a27400eadf4cdd9d5ee23f4e49490c9128270b3752eda69b850a29c0cc5e0"
+    "digest": "8ec317164544d56719809b2e647bbe169217050f5af9420688626c19a4b08182"
   },
   {
     "id": "partial_fills",
@@ -850,7 +850,7 @@
     "verdict": "Retain as a read-only conditional diagnostic",
     "limit": "No vintage verification or causal identification. Overlapping windows and secular growth limit transfer.",
     "review": "docs/reviews/2026-12-18-exposure.md",
-    "digest": "54defe3252625afa2bdc894897ebc738ede3603813eb9ca2ff57a3b952872b32"
+    "digest": "3f153bfc1f3153885b82f9859a5c86e39be7f2b70ab206ba56c38c0c915a01b3"
   },
   {
     "id": "airport_exposure",
@@ -895,7 +895,7 @@
     "verdict": "Both accounts reconcile under the declared execution conventions",
     "limit": "One deterministic review with free endowment and no exit trade, impact or queue position",
     "review": "docs/reviews/2026-12-19-report-vintages.md",
-    "digest": "70ed071dda75731d71d3e328de13f0efe25939b8e9786c582172cd455fc7f57e"
+    "digest": "d30d15d43b40efafa4232d93481ad4c1b47cf199a1663f6bf2934c5199adaa1d"
   },
   {
     "id": "project_replay",
@@ -928,6 +928,7 @@
       "research/projects/report-vintages/case.json",
       "research/projects/rule-selection/case.json",
       "research/projects/rule-selection/search.json",
+      "research/projects/sector-neutral/case.json",
       "research/projects/sector-shock/README.md",
       "research/projects/sector-shock/case.json",
       "research/projects/sector-shock/plan.json",
@@ -936,6 +937,7 @@
       "research/projects/signal-delay/plan.json",
       "research/test_challenges.py",
       "research/test_library.py",
+      "research/test_sector_neutral.py",
       "src/cli/search.rs",
       "verification/airport_exposure.csv",
       "verification/airport_exposure.py"
@@ -943,7 +945,7 @@
     "verdict": "Retain the launcher for independent replay of one declared batch",
     "limit": "A saved batch cannot detect other searches. Same-engine replay cannot independently validate the economic model.",
     "review": "docs/reviews/2026-12-19-report-vintages.md",
-    "digest": "8abeca20948d6e8481f6124109e60139125984fbb71c0b305763c5d2155a4ecd"
+    "digest": "771768734ca396979d7d234dadb83dd7aee2c10f84416e5622320982a93634b3"
   },
   {
     "id": "report_vintages",
@@ -968,6 +970,42 @@
     "verdict": "Retain for the timing sensitivity of a synthetic account with a known calendar and paired quarterly fields.",
     "limit": "Selected facts can be stale. No real feeds, intraday execution, fiscal calendars, missing-name substitutions or general plan support.",
     "review": "docs/reviews/2026-12-19-report-vintages.md",
-    "digest": "eebb1b8aa4250a965fd3318e6979f03ec330880f1a898a25c2190fdc42e20d91"
+    "digest": "627068ccf7c856e86ccbd72f7d89838f57d04100d04a3dbe43a50029d5299f3d"
+  },
+  {
+    "id": "sector_matching",
+    "question": "What return difference survives matching sector targets at two-month resets when only the number of names per sector changes?",
+    "note": "research/projects/sector-neutral/README.md",
+    "source": "MSCI Quality Indexes Methodology, May 2022, Appendix VI, p. 16",
+    "units": "Fractional weights of each account, USD prices, fees in opening NAV units and active returns in fractions",
+    "assumption": "Normalize positive earnings yields within each sector after a local cutoff. Reject an empty eligible sector. Restore normalized fixed targets only at scheduled closes.",
+    "control": "On seed 67001 compare up to two names per sector against one. Both hold 60% metals and 40% health at resets with a 10 bp turnover fee.",
+    "expected": "The common 20% metals decline costs both 12%. Turnover is 3/55 in month 2. A 25% fall in Ore gives cumulative net returns differing by −0.0439976.",
+    "adverse": "Move the charge to Rock for +0.0439976, remove it for zero or append a 20% health slump after drift for −4/765 gross active return. Reconcile 999 flat-market allocations.",
+    "check": "research/test_sector_neutral.py#test_sector_active",
+    "files": [
+      "build.rs",
+      "research/library.py",
+      "research/projects/sector-neutral/case.json",
+      "research/projects/sector-neutral/plan.json",
+      "research/test_sector_neutral.py",
+      "src/backtest/README.md",
+      "src/backtest/mod.rs",
+      "src/backtest/rules.rs",
+      "src/cli/archive.rs",
+      "src/cli/attribution.rs",
+      "src/cli/examples.rs",
+      "src/cli/guidance.rs",
+      "src/cli/inspect.rs",
+      "src/cli/mod.rs",
+      "src/cli/sectors.rs",
+      "src/experiment.rs",
+      "tests/interactions.rs",
+      "tests/sector_portfolio.rs"
+    ],
+    "verdict": "Use to check within-sector choices at fixed reset targets. Active sector weights can reappear before the next reset.",
+    "limit": "One fictional path, fixed classifications and sector budgets, positive scores and same-close fills. No joint global cap, missing sector substitution or estimated alpha.",
+    "review": "docs/reviews/2026-12-19-sector-neutral.md",
+    "digest": "bb523c733cb079ac56dff4d594a7d8b51a745d8023a390cdb8f6e928340dbadb"
   }
 ]

@@ -2,7 +2,7 @@
 //! See README.md for the timing and accounting conventions.
 pub(crate) mod rules;
 pub(crate) mod schedule;
-pub use rules::{Expr, Strategy, Weighting};
+pub use rules::{Expr, SectorSelection, Strategy, Weighting};
 
 use crate::{
     Error, Result,
@@ -77,10 +77,31 @@ pub(crate) fn check_market(market: &Market) -> Result<usize> {
     Ok(ids.len())
 }
 
+/// Aggregate a set of holdings using the account's compensated summation.
+pub fn sum_weights(values: impl Iterator<Item = PortfolioWeight>) -> f64 {
+    sum(values.map(PortfolioWeight::value))
+}
+
 /// Start endowed at the month-zero targets. Each later close first earns
 /// the return of last month's holdings, then executes any scheduled reset.
 pub fn run(market: &Market, strategy: &Strategy) -> Result<Backtest> {
     strategy.validate(check_market(market)?)?;
+    if matches!(strategy.weighting, Weighting::Sector(_)) {
+        let initial = &market.frames[0].stocks;
+        for frame in market.frames.iter().skip(1) {
+            if frame
+                .stocks
+                .iter()
+                .zip(initial)
+                .any(|(s, first)| s.sector != first.sector)
+            {
+                return Err(bad_market(
+                    frame.month,
+                    "Sector budgets require stable stock classifications",
+                ));
+            }
+        }
+    }
     let mut records: Vec<Record> = Vec::new();
     for (i, frame) in market.frames.iter().enumerate() {
         let month = frame.month;

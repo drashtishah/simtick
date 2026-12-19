@@ -7,6 +7,7 @@ use super::{
     io::load,
     query::locate,
     run,
+    sectors::{Exposure, Sectors},
     sensitivity::{require_same_market, require_seed},
 };
 use serde::Serialize;
@@ -121,7 +122,18 @@ impl Study {
                 control,
                 variant,
                 effect,
+                sector_exposure: None,
             });
+        }
+        // Keep each close once, including the endowment and shared phase boundaries.
+        if let Some(sectors) = Sectors::from_plan(&self.plan) {
+            let mut history = Vec::new();
+            for month in 0..=pair.overall.end {
+                let control = close(&evidence.control_market, &evidence.control, month)?;
+                let variant = close(evidence.variant_market(), &evidence.variant, month)?;
+                history.push(sectors.at(&control, &variant)?);
+            }
+            intervals[0].sector_exposure = Some(history);
         }
         let mut control = 1.;
         let mut variant = 1.;
@@ -148,6 +160,8 @@ struct Attribution {
     control: Arm,
     variant: Arm,
     effect: Returns,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sector_exposure: Option<Vec<Exposure>>,
 }
 
 #[derive(Serialize)]

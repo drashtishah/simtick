@@ -55,4 +55,4 @@ Keep one ID in backticks for each method. Explain additions or retirements in th
 | Regional and liquidity extensions | `regional_factor`, `account_currency`, `partial_fills` |
 | Company activity | `auto_demand`, `asia_activity`, `price_bridge` |
 | Conditional exposure | `exposure_fit`, `airport_exposure` |
-| Research projects | `account_size`, `project_replay`, `report_vintages` |
+| Research projects | `account_size`, `project_replay`, `report_vintages`, `sector_matching` |

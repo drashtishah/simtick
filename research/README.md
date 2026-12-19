@@ -4,13 +4,14 @@ Pick a question. Run the project, inspect one decision, then change the assumpti
 
 ## What is synthetic?
 
-All eight portfolios trade fictional securities at invented or simulated prices. Seven exercises are entirely synthetic. **FX attribution** uses historical World Bank GDP growth to calibrate a synthetic market. **Passenger proxy** is the ninth exercise and uses observed Mexican airport traffic and GDP releases. It has no trades. A source for the question is separate from the data used to answer it. The list and each new report label the data. The launcher cannot establish provenance for a user-supplied override.
+All nine portfolios trade fictional securities at invented or simulated prices. Eight exercises are entirely synthetic. **FX attribution** uses historical World Bank GDP growth to calibrate a synthetic market. **Passenger proxy** is the tenth exercise and uses observed Mexican airport traffic and GDP releases. It has no trades. A source for the question is separate from the data used to answer it. The list and each new report label the data. The launcher cannot establish provenance for a user-supplied override.
 
 ## Pick a project
 
 | Desk question | Start here | What to challenge |
 | --- | --- | --- |
 | Is a value screen just an industry bet? | [earnings-yield](projects/earnings-yield/) | Switch the industry hit by a downturn. The sign reverses. |
+| Does matching the benchmark eliminate a sector bet? | [sector-neutral](projects/sector-neutral/) | Follow a 60/40 allocation through a sector slump, a reset and a company-specific loss. Then move the loss to its rival. |
 | Could the trade use that financial report? | [signal-delay](projects/signal-delay/) | Inspect the signal date and the fill date around two price shocks. |
 | Can a delayed feed change which report we trade on? | [report-vintages](projects/report-vintages/) | Move a delivery back one second, then change a correction and check every earlier fill. |
 | Does less turnover improve net returns? | [rebalance-cost](projects/rebalance-cost/) | Remove fees and measure what changed while weights drifted. |
@@ -67,15 +68,15 @@ Start from a public question or a research paper. Find the smallest portfolio in
 For a paired comparison, start a private draft from an existing design. This command creates three files, collects no prices and spends no simulation paths.
 
 ```sh
-python3 research/library.py draft industry-control --from earnings-yield \
+python3 research/library.py draft industry-control --from sector-neutral \
   --question "Does the margin ranking still work inside each industry?" \
   --source https://www.aqr.com/-/media/AQR/Documents/Insights/Journal-Article/FAJ-LowRisk-Investing-Without-Industry-Bets.pdf \
   --feature 2
 ```
 
 1. In `.simtick/drafts/industry-control/README.md`, describe the gap and the outputs needed to decide it. Record the reference with a page or table, data source, units, control, intervention, decision clock, horizon, effect threshold and adverse case. Calculate one small answer by hand.
-2. Edit `plan.json`. Its hypothesis and seeds start empty so the previous experiment cannot run by accident. Specify a new panel or document any reuse. The draft inherits the template’s assumptions. If the control cannot be expressed yet, record the failure and add a test before extending Rust. For example, sector-matched ranking remains open in feature 2.
-3. Once expressible, use `python3 research/library.py validate earnings-yield --input .simtick/drafts/industry-control/plan.json` and run that override into a new directory. A custom run preserves evidence and skips the original project's expected value. Report any misses and trials. Keep private data outside Git.
+2. Edit `plan.json`. Its hypothesis and seeds start empty so the previous experiment cannot run by accident. Specify a new panel or document any reuse. The draft inherits the template’s assumptions. If the control cannot be expressed yet, record the failure and add a test before extending Rust. For a working sector control, use the [sector-neutral plan](projects/sector-neutral/plan.json). A changing parent index remains open.
+3. Once expressible, use `python3 research/library.py validate sector-neutral --input .simtick/drafts/industry-control/plan.json` and run that override into a new directory. A custom run preserves evidence and skips the original project's expected value. Report any misses and trials. Keep private data outside Git.
 4. Complete `case.json`. Use the existing `kind` for the executable and input format. Label `data` as `synthetic`, `calibrated` or `observed`. Set `check.path` to a dotted numeric result field, `expected` to an independently checked answer and `tolerance` to an absolute error in native units. Set `challenge` to the collected `test_module.test_function` that changes a consequential assumption. A regression confirms reproducibility. An economic hypothesis can still fail. A search checks only the discovery choice and never targets the sign of a fresh draw.
 5. Move the reviewed public files together into `research/projects/SLUG/`. Link the folder from its numbered feature row and include the source link in its README. Each new paired project is discovered automatically. For another execution format also add its input, validation, evidence, reporting and build steps. Follow the [method review procedure](../docs/research/method-review.md) and register the changes. Keep the feature open until a second reader verifies its acceptance test.
 
